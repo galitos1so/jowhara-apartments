@@ -54,6 +54,7 @@ export interface Unit {
   unit_number: string;
   category: 'apartment' | 'office';
   sub_type: string;
+  tier?: string;
   floor: number;
   location_wing: string;
   bedrooms: number;
@@ -84,6 +85,7 @@ export interface AuthUser {
   email?: string;
   property_id?: number;
   two_factor_enabled?: boolean;
+  allowed_tabs?: string[];
 }
 
 export interface InvoiceItem {

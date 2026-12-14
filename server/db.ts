@@ -64,6 +64,7 @@ export function initSchema(db: DatabaseSync) {
       unit_number TEXT NOT NULL,
       category TEXT NOT NULL CHECK(category IN ('apartment', 'office')),
       sub_type TEXT NOT NULL,
+      tier TEXT NOT NULL DEFAULT 'Normal',
       floor INTEGER NOT NULL DEFAULT 1,
       location_wing TEXT NOT NULL DEFAULT 'Main Wing',
       bedrooms INTEGER NOT NULL DEFAULT 0,
@@ -95,7 +96,16 @@ export function initSchema(db: DatabaseSync) {
       password_hash TEXT NOT NULL,
       two_factor_enabled INTEGER NOT NULL DEFAULT 0,
       two_factor_code TEXT NOT NULL DEFAULT '123456',
+      allowed_tabs_json TEXT NOT NULL DEFAULT '[]',
       active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS staff_roles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      allowed_tabs_json TEXT NOT NULL DEFAULT '[]',
+      description TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -207,6 +217,8 @@ export function initSchema(db: DatabaseSync) {
       customer_phone TEXT NOT NULL,
       customer_email TEXT NOT NULL DEFAULT '',
       company_name TEXT NOT NULL DEFAULT '',
+      customer_id_number TEXT NOT NULL DEFAULT '',
+      customer_id_doc_url TEXT NOT NULL DEFAULT '',
       rate_type TEXT NOT NULL CHECK(rate_type IN ('hourly', 'daily', 'weekly', 'monthly')),
       start_datetime TEXT NOT NULL,
       end_datetime TEXT NOT NULL,
@@ -510,6 +522,7 @@ export function initSchema(db: DatabaseSync) {
       trigger_type TEXT NOT NULL,
       message TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'Sent',
+      is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -562,4 +575,20 @@ export function initSchema(db: DatabaseSync) {
       status TEXT NOT NULL DEFAULT 'Checked In' CHECK(status IN ('Checked In', 'Checked Out'))
     );
   `);
+
+  // Safe schema migrations for existing SQLite databases
+  const safeAlters = [
+    "ALTER TABLE units ADD COLUMN tier TEXT NOT NULL DEFAULT 'Normal'",
+    "ALTER TABLE staff_users ADD COLUMN allowed_tabs_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE office_bookings ADD COLUMN customer_id_number TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE office_bookings ADD COLUMN customer_id_doc_url TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE notifications ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0",
+  ];
+  for (const sql of safeAlters) {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists
+    }
+  }
 }

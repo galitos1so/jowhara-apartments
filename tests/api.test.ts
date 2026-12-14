@@ -48,10 +48,11 @@ after(async () => {
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
-test('Public API returns seeded multi-property apartments & offices', async () => {
+test('Public API returns seeded Jowhara Apartment 2 apartments & offices', async () => {
   const props = await api('GET', '/api/public/properties');
   assert.equal(props.status, 200);
-  assert.ok(props.data.length >= 2);
+  assert.ok(props.data.length >= 1);
+  assert.equal(props.data[0].name, 'Jowhara Apartment 2');
 
   const units = await api('GET', '/api/public/units');
   assert.equal(units.status, 200);

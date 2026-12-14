@@ -15,27 +15,14 @@ export function seedIfEmpty() {
 
   const p1 = Number(
     insertProp.run(
-      'JOWHARA-KM4',
-      'Jowhara Apartments & Business Hub',
-      'Guryaha Goglan & Xafiisyada Jowhara (KM4)',
+      'JOWHARA-2',
+      'Jowhara Apartment 2',
+      'Jowhara Apartment 2',
       'Mogadishu',
       'Maka Al-Mukarama Road, KM4 District, Mogadishu',
       '+252 61 555 0100',
       'info@jowharaapartments.so',
       5
-    ).lastInsertRowid
-  );
-
-  const p2 = Number(
-    insertProp.run(
-      'JAZEERA-LIDO',
-      'Jowhara Jazeera Suites & Beach Residences',
-      'Suites-ka & Guryaha Xeebta Jowhara Jazeera (Lido)',
-      'Mogadishu',
-      'Lido Beach Promenade, Abdiaziz District, Mogadishu',
-      '+252 61 555 0200',
-      'jazeera@jowharaapartments.so',
-      4
     ).lastInsertRowid
   );
 
@@ -83,11 +70,11 @@ export function seedIfEmpty() {
 
   const insertUnit = db.prepare(`
     INSERT INTO units (
-      property_id, unit_number, category, sub_type, floor, location_wing,
+      property_id, unit_number, category, sub_type, tier, floor, location_wing,
       bedrooms, bathrooms, max_occupants, hourly_rate, daily_rate, weekly_rate,
       monthly_rate, security_deposit, status, available_from, next_available_date,
       amenities_json, photos_json, description_en, description_so
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, 'Normal', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const uA101 = Number(
@@ -202,24 +189,26 @@ export function seedIfEmpty() {
     'Xafiis sare oo madaxeed (Executive) oo leh fadhi marti iyo baarkin gaar ah.'
   );
 
-  // Second Property Units (Multi-property demonstration)
+  // Additional VIP & Normal Units at Jowhara Apartment 2
   insertUnit.run(
-    p2, 'J-101', 'apartment', '2BR', 1, 'Sea View',
-    2, 2, 4, 0, 55, 280, 720, 720, 'Available', '2026-12-01', '2026-12-01',
-    JSON.stringify(['Ocean View', 'Fiber WiFi', '3x AC', 'Full Kitchen', 'Beach Access']),
+    p1, 'A-302', 'apartment', '2BR VIP', 3, 'VIP Wing',
+    2, 2, 4, 0, 60, 300, 750, 750, 'Available', '2026-12-01', '2026-12-01',
+    JSON.stringify(['VIP Lounge', 'Fiber WiFi', '3x AC', 'Full Kitchen', 'Balcony']),
     aptPhotos,
-    'Beachfront furnished 2-bedroom suite overlooking Lido Beach.',
-    'Guri laba qol ah oo eegaya xeebta Liido, leh qalab dhammeystiran.'
+    'VIP furnished 2-bedroom suite with luxury decor, balcony, and priority services.',
+    'Guri VIP laba qol ah oo qalab sare leh, balakoon iyo adeeg degdeg ah.'
   );
 
   insertUnit.run(
-    p2, 'J-201', 'office', 'Private Office', 2, 'Beach Hub',
+    p1, 'O-305', 'office', 'Private Office VIP', 3, 'Executive Wing',
     0, 1, 3, 15, 65, 290, 880, 400, 'Available', '2026-12-01', '2026-12-01',
-    JSON.stringify(['Sea View Desk', 'Fiber WiFi', 'Printing', 'Refreshments']),
+    JSON.stringify(['VIP Desk', 'Fiber WiFi', 'Printing', 'Refreshments']),
     officePhotos,
-    'Coastal private office ideal for remote executives and NGO teams.',
-    'Xafiis gaar ah oo xeebta saaran, ku habboon hay’adaha iyo madaxda.'
+    'VIP private office ideal for executives and NGO teams.',
+    'Xafiis VIP ah oo gaar ah, ku habboon hay’adaha iyo madaxda.'
   );
+
+  db.prepare("UPDATE units SET tier = 'VIP' WHERE unit_number IN ('A-202', 'A-302', 'O-304', 'O-305')").run();
 
   // 4. Residents & Guarantors
   const resHash = hashPassword('Resident123!');
@@ -451,9 +440,8 @@ export function seedIfEmpty() {
   // 8. Utility Rates & Meter Readings (Matches Section 5 & Section 13 exact numbers!)
   db.prepare(`
     INSERT INTO utility_rates (property_id, electricity_rate, water_rate, effective_from, updated_by)
-    VALUES (?, 0.50, 2.00, '2026-01-01', 'Abdirahman Farah (Owner)'),
-           (?, 0.55, 2.20, '2026-01-01', 'Abdirahman Farah (Owner)')
-  `).run(p1, p2);
+    VALUES (?, 0.50, 2.00, '2026-01-01', 'Abdirahman Farah (Owner)')
+  `).run(p1);
 
   // 9. Invoices, Items, Payments (Matches Section 13 INV-000125 for Mohamed Ahmed!)
   const insertInvoice = db.prepare(`
@@ -529,8 +517,8 @@ export function seedIfEmpty() {
   // 11. Restaurant Settings, Menu & Orders
   db.prepare(`
     INSERT INTO restaurant_settings (property_id, is_open, open_time, close_time, allow_charge_to_apartment_default)
-    VALUES (?, 1, '06:30', '23:00', 1), (?, 1, '07:00', '22:30', 1)
-  `).run(p1, p2);
+    VALUES (?, 1, '06:30', '23:00', 1)
+  `).run(p1);
 
   const insertMenu = db.prepare(`
     INSERT INTO menu_items (property_id, name, name_so, category, price, available, image_url, description)

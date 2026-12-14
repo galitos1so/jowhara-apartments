@@ -179,25 +179,23 @@ adminRouter.post('/units', requireStaff(['Super Admin', 'Property Manager']), (r
     res.status(400).json({ error: 'Property, unit number, category, and type are required' });
     return;
   }
-  const defaultPhoto =
-    b.category === 'office'
-      ? ['/images/serviced-office.svg']
-      : ['/images/apartment-living.jpg', '/images/apartment-bedroom.jpg', '/images/apartment-kitchen.jpg'];
+  const photosArr = Array.isArray(b.photos) ? b.photos.filter(Boolean) : [];
 
   const result = db
     .prepare(
       `INSERT INTO units (
-        property_id, unit_number, category, sub_type, floor, location_wing,
+        property_id, unit_number, category, sub_type, tier, floor, location_wing,
         bedrooms, bathrooms, max_occupants, hourly_rate, daily_rate, weekly_rate,
         monthly_rate, security_deposit, status, available_from, next_available_date,
         amenities_json, photos_json, description_en, description_so
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       Number(b.property_id),
       String(b.unit_number).trim(),
       String(b.category),
       String(b.sub_type),
+      String(b.tier || 'Normal'),
       Number(b.floor || 1),
       String(b.location_wing || 'Main Wing'),
       Number(b.bedrooms || 0),
@@ -212,7 +210,7 @@ adminRouter.post('/units', requireStaff(['Super Admin', 'Property Manager']), (r
       String(b.available_from || new Date().toISOString().slice(0, 10)),
       String(b.next_available_date || new Date().toISOString().slice(0, 10)),
       JSON.stringify(Array.isArray(b.amenities) ? b.amenities : ['High-Speed WiFi', 'AC']),
-      JSON.stringify(Array.isArray(b.photos) && b.photos.length ? b.photos : defaultPhoto),
+      JSON.stringify(photosArr),
       String(b.description_en || ''),
       String(b.description_so || '')
     );
@@ -236,22 +234,50 @@ adminRouter.patch('/units/:id', requireStaff(['Super Admin', 'Property Manager',
 
   db.prepare(
     `UPDATE units
-     SET status = COALESCE(?, status),
+     SET unit_number = COALESCE(?, unit_number),
+         category = COALESCE(?, category),
+         sub_type = COALESCE(?, sub_type),
+         tier = COALESCE(?, tier),
+         floor = COALESCE(?, floor),
+         location_wing = COALESCE(?, location_wing),
+         bedrooms = COALESCE(?, bedrooms),
+         bathrooms = COALESCE(?, bathrooms),
+         max_occupants = COALESCE(?, max_occupants),
+         status = COALESCE(?, status),
          daily_rate = COALESCE(?, daily_rate),
          weekly_rate = COALESCE(?, weekly_rate),
          monthly_rate = COALESCE(?, monthly_rate),
          hourly_rate = COALESCE(?, hourly_rate),
          security_deposit = COALESCE(?, security_deposit),
-         next_available_date = COALESCE(?, next_available_date)
+         available_from = COALESCE(?, available_from),
+         next_available_date = COALESCE(?, next_available_date),
+         description_en = COALESCE(?, description_en),
+         description_so = COALESCE(?, description_so),
+         photos_json = COALESCE(?, photos_json),
+         amenities_json = COALESCE(?, amenities_json)
      WHERE id = ?`
   ).run(
+    b.unit_number ?? null,
+    b.category ?? null,
+    b.sub_type ?? null,
+    b.tier ?? null,
+    b.floor !== undefined ? Number(b.floor) : null,
+    b.location_wing ?? null,
+    b.bedrooms !== undefined ? Number(b.bedrooms) : null,
+    b.bathrooms !== undefined ? Number(b.bathrooms) : null,
+    b.max_occupants !== undefined ? Number(b.max_occupants) : null,
     b.status ?? null,
-    b.daily_rate ?? null,
-    b.weekly_rate ?? null,
-    b.monthly_rate ?? null,
-    b.hourly_rate ?? null,
-    b.security_deposit ?? null,
+    b.daily_rate !== undefined ? Number(b.daily_rate) : null,
+    b.weekly_rate !== undefined ? Number(b.weekly_rate) : null,
+    b.monthly_rate !== undefined ? Number(b.monthly_rate) : null,
+    b.hourly_rate !== undefined ? Number(b.hourly_rate) : null,
+    b.security_deposit !== undefined ? Number(b.security_deposit) : null,
+    b.available_from ?? null,
     b.next_available_date ?? null,
+    b.description_en ?? null,
+    b.description_so ?? null,
+    Array.isArray(b.photos) ? JSON.stringify(b.photos) : null,
+    Array.isArray(b.amenities) ? JSON.stringify(b.amenities) : null,
     unitId
   );
 
@@ -910,19 +936,29 @@ adminRouter.post('/inspections', requireStaff(['Super Admin', 'Property Manager'
   if (type === 'Check-out') {
     const rateRow = db
       .prepare('SELECT electricity_rate, water_rate FROM utility_rates WHERE property_id = ? ORDER BY id DESC LIMIT 1')
-      .get(contract.property_id) as { electricity_rate: number; water_rate: number };
+      .get(contract.property_id) as { electricity_rate: number; water_rate: number } | undefined;
+
+    const elecRate = rateRow ? rateRow.electricity_rate : 0.5;
+    const waterRate = rateRow ? rateRow.water_rate : 2.0;
+
+    const checkInIns = db
+      .prepare("SELECT electricity_reading, water_reading FROM inspections WHERE contract_id = ? AND type = 'Check-in' ORDER BY id DESC LIMIT 1")
+      .get(contract.id) as { electricity_reading: number; water_reading: number } | undefined;
 
     const lastMeter = db
       .prepare('SELECT electricity_curr, water_curr FROM meter_readings WHERE unit_id = ? ORDER BY id DESC LIMIT 1')
       .get(contract.unit_id) as { electricity_curr: number; water_curr: number } | undefined;
 
-    const prevElec = lastMeter ? lastMeter.electricity_curr : Number(b.electricity_prev || 0);
-    const prevWater = lastMeter ? lastMeter.water_curr : Number(b.water_prev || 0);
-    const currElec = Number(b.electricity_reading || prevElec);
-    const currWater = Number(b.water_reading || prevWater);
+    const baselineElec = Math.max(lastMeter?.electricity_curr ?? 0, checkInIns?.electricity_reading ?? 0);
+    const baselineWater = Math.max(lastMeter?.water_curr ?? 0, checkInIns?.water_reading ?? 0);
 
-    const elecCharge = calculateUtilityCharge(prevElec, Math.max(prevElec, currElec), rateRow.electricity_rate);
-    const waterCharge = calculateUtilityCharge(prevWater, Math.max(prevWater, currWater), rateRow.water_rate);
+    const prevElec = b.electricity_prev !== undefined ? Number(b.electricity_prev) : baselineElec;
+    const prevWater = b.water_prev !== undefined ? Number(b.water_prev) : baselineWater;
+    const currElec = Number(b.electricity_reading ?? prevElec);
+    const currWater = Number(b.water_reading ?? prevWater);
+
+    const elecCharge = calculateUtilityCharge(prevElec, Math.max(prevElec, currElec), elecRate);
+    const waterCharge = calculateUtilityCharge(prevWater, Math.max(prevWater, currWater), waterRate);
     const finalUtilities = round2(elecCharge.amount + waterCharge.amount);
 
     const damageDeduction = round2(Number(b.damage_deduction || 0));
@@ -937,8 +973,9 @@ adminRouter.post('/inspections', requireStaff(['Super Admin', 'Property Manager'
 
     const deposit = computeDepositBalance(contract.id);
     const totalDeductions = round2(finalUtilities + damageDeduction + missingKeyFee + unpaidInvoices);
-    const refundDue = Math.max(0, round2(deposit.heldBalance - totalDeductions));
-    const additionalBalanceOwed = Math.max(0, round2(totalDeductions - deposit.heldBalance));
+    const netBalance = round2(deposit.heldBalance - totalDeductions);
+    const refundDue = Math.max(0, netBalance);
+    const additionalBalanceOwed = Math.max(0, round2(-netBalance));
 
     if (damageDeduction + missingKeyFee > 0) {
       db.prepare(
@@ -966,11 +1003,22 @@ adminRouter.post('/inspections', requireStaff(['Super Admin', 'Property Manager'
 
     settlementSummary = {
       depositHeldBefore: deposit.heldBalance,
+      prevElec,
+      currElec,
+      elecConsumption: elecCharge.consumption,
+      elecRate,
+      elecAmount: elecCharge.amount,
+      prevWater,
+      currWater,
+      waterConsumption: waterCharge.consumption,
+      waterRate,
+      waterAmount: waterCharge.amount,
       finalUtilities,
       damageDeduction,
       missingKeyFee,
       unpaidInvoices,
       totalDeductions,
+      netBalance,
       refundDue,
       additionalBalanceOwed,
     };
@@ -1035,7 +1083,27 @@ adminRouter.get('/utilities', (_req, res) => {
     )
     .all();
 
-  res.json({ rates, readings });
+  const activeContracts = db
+    .prepare(
+      `SELECT c.id as contract_id, c.contract_number, c.unit_id, c.resident_id, c.security_deposit_amount,
+              u.unit_number, r.full_name as resident_name, r.phone as resident_phone,
+              (SELECT electricity_reading FROM inspections WHERE contract_id = c.id AND type = 'Check-in' ORDER BY id DESC LIMIT 1) as checkin_electricity,
+              (SELECT water_reading FROM inspections WHERE contract_id = c.id AND type = 'Check-in' ORDER BY id DESC LIMIT 1) as checkin_water,
+              (SELECT electricity_curr FROM meter_readings WHERE unit_id = c.unit_id ORDER BY id DESC LIMIT 1) as latest_electricity,
+              (SELECT water_curr FROM meter_readings WHERE unit_id = c.unit_id ORDER BY id DESC LIMIT 1) as latest_water
+       FROM contracts c
+       JOIN units u ON u.id = c.unit_id
+       JOIN residents r ON r.id = c.resident_id
+       WHERE c.status = 'Active'
+       ORDER BY u.unit_number ASC`
+    )
+    .all()
+    .map((row: any) => {
+      const dep = computeDepositBalance(row.contract_id);
+      return { ...row, deposit_held: dep.heldBalance };
+    });
+
+  res.json({ rates, readings, activeContracts });
 });
 
 adminRouter.post('/utilities/rates', requireStaff(['Super Admin', 'Property Manager', 'Accountant']), (req: AuthedRequest, res) => {
@@ -2096,6 +2164,12 @@ adminRouter.get('/notifications', (_req, res) => {
   res.json(db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 100').all());
 });
 
+adminRouter.post('/notifications/mark-read', (_req, res) => {
+  const db = getDb();
+  db.prepare('UPDATE notifications SET is_read = 1 WHERE is_read = 0').run();
+  res.json({ ok: true });
+});
+
 adminRouter.post('/notifications/run-reminders', requireStaff(['Super Admin', 'Property Manager', 'Accountant', 'Receptionist']), (req: AuthedRequest, res) => {
   const db = getDb();
   const today = new Date();
@@ -2187,12 +2261,76 @@ adminRouter.post('/notifications/run-reminders', requireStaff(['Super Admin', 'P
   res.json({ createdCount });
 });
 
+adminRouter.get('/roles', (_req, res) => {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM staff_roles ORDER BY id ASC').all() as Array<{
+    id: number;
+    name: string;
+    allowed_tabs_json: string;
+    description: string;
+    created_at: string;
+  }>;
+  res.json(
+    rows.map((r) => ({
+      ...r,
+      allowed_tabs: (() => {
+        try {
+          return JSON.parse(r.allowed_tabs_json || '[]');
+        } catch {
+          return [];
+        }
+      })(),
+    }))
+  );
+});
+
+adminRouter.post('/roles', requireStaff(['Super Admin']), (req: AuthedRequest, res) => {
+  const db = getDb();
+  const b = req.body || {};
+  if (!b.name || !Array.isArray(b.allowed_tabs)) {
+    res.status(400).json({ error: 'Role name and allowed_tabs array are required' });
+    return;
+  }
+  const allowedJson = JSON.stringify(b.allowed_tabs);
+  const existing = db.prepare('SELECT id FROM staff_roles WHERE name = ?').get(String(b.name).trim()) as { id: number } | undefined;
+  if (existing) {
+    db.prepare('UPDATE staff_roles SET allowed_tabs_json = ?, description = ? WHERE id = ?').run(
+      allowedJson,
+      String(b.description || ''),
+      existing.id
+    );
+    res.json({ id: existing.id, updated: true });
+    return;
+  }
+  const result = db
+    .prepare('INSERT INTO staff_roles (name, allowed_tabs_json, description) VALUES (?, ?, ?)')
+    .run(String(b.name).trim(), allowedJson, String(b.description || ''));
+  res.status(201).json({ id: Number(result.lastInsertRowid) });
+});
+
+adminRouter.delete('/roles/:id', requireStaff(['Super Admin']), (req, res) => {
+  const db = getDb();
+  db.prepare('DELETE FROM staff_roles WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 adminRouter.get('/staff', (_req, res) => {
   const db = getDb();
   const staff = db
-    .prepare('SELECT id, username, full_name, role, email, phone, two_factor_enabled, active, created_at FROM staff_users ORDER BY id ASC')
-    .all();
-  res.json(staff);
+    .prepare('SELECT id, username, full_name, role, email, phone, two_factor_enabled, allowed_tabs_json, active, created_at FROM staff_users ORDER BY id ASC')
+    .all() as Array<Record<string, unknown>>;
+  res.json(
+    staff.map((s) => ({
+      ...s,
+      allowed_tabs: (() => {
+        try {
+          return JSON.parse(String(s.allowed_tabs_json || '[]'));
+        } catch {
+          return [];
+        }
+      })(),
+    }))
+  );
 });
 
 adminRouter.post('/staff', requireStaff(['Super Admin']), (req: AuthedRequest, res) => {
@@ -2202,19 +2340,21 @@ adminRouter.post('/staff', requireStaff(['Super Admin']), (req: AuthedRequest, r
     res.status(400).json({ error: 'Username, full name, role, and password are required' });
     return;
   }
+  const allowedTabsJson = JSON.stringify(Array.isArray(b.allowed_tabs) ? b.allowed_tabs : []);
   const result = db
     .prepare(
-      `INSERT INTO staff_users (username, full_name, role, email, phone, password_hash, two_factor_enabled)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO staff_users (username, full_name, role, email, phone, password_hash, two_factor_enabled, allowed_tabs_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       String(b.username).trim(),
       String(b.full_name).trim(),
-      String(b.role),
+      String(b.role).trim(),
       String(b.email || ''),
       String(b.phone || ''),
       hashPassword(String(b.password)),
-      b.two_factor_enabled ? 1 : 0
+      b.two_factor_enabled ? 1 : 0,
+      allowedTabsJson
     );
 
   logAudit({
@@ -2234,15 +2374,29 @@ adminRouter.patch('/staff/:id', requireStaff(['Super Admin']), (req: AuthedReque
   db.prepare(
     `UPDATE staff_users
      SET role = COALESCE(?, role),
+         full_name = COALESCE(?, full_name),
+         email = COALESCE(?, email),
+         phone = COALESCE(?, phone),
          two_factor_enabled = COALESCE(?, two_factor_enabled),
+         allowed_tabs_json = COALESCE(?, allowed_tabs_json),
          active = COALESCE(?, active)
      WHERE id = ?`
   ).run(
     b.role ?? null,
+    b.full_name ?? null,
+    b.email ?? null,
+    b.phone ?? null,
     b.two_factor_enabled === undefined ? null : b.two_factor_enabled ? 1 : 0,
+    Array.isArray(b.allowed_tabs) ? JSON.stringify(b.allowed_tabs) : null,
     b.active === undefined ? null : b.active ? 1 : 0,
     Number(req.params.id)
   );
+  if (b.password && String(b.password).trim().length >= 4) {
+    db.prepare('UPDATE staff_users SET password_hash = ? WHERE id = ?').run(
+      hashPassword(String(b.password)),
+      Number(req.params.id)
+    );
+  }
   res.json({ ok: true });
 });
 

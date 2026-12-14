@@ -28,17 +28,26 @@ interface PanelProps {
 
 export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner }: PanelProps) {
   const [showAdd, setShowAdd] = useState(false);
-  const [showAddProp, setShowAddProp] = useState(false);
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
-  const [editRates, setEditRates] = useState({ monthly_rate: 0, daily_rate: 0, security_deposit: 0 });
-
-  const [propForm, setPropForm] = useState({
-    code: '',
-    name: '',
-    name_so: '',
-    city: 'Mogadishu',
-    address: '',
-    phone: '+252 61 555 0300',
+  const [editForm, setEditForm] = useState({
+    unit_number: '',
+    category: 'apartment',
+    sub_type: '2BR',
+    tier: 'Normal',
+    floor: 1,
+    bedrooms: 2,
+    bathrooms: 2,
+    max_occupants: 4,
+    hourly_rate: 0,
+    daily_rate: 0,
+    weekly_rate: 0,
+    monthly_rate: 0,
+    security_deposit: 0,
+    status: 'Available',
+    available_from: '',
+    next_available_date: '',
+    description_en: '',
+    photos: [] as string[],
   });
 
   const [form, setForm] = useState({
@@ -46,6 +55,7 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
     unit_number: '',
     category: 'apartment',
     sub_type: '2BR',
+    tier: 'Normal',
     floor: 1,
     bedrooms: 2,
     bathrooms: 2,
@@ -55,19 +65,22 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
     weekly_rate: 220,
     monthly_rate: 550,
     security_deposit: 550,
+    available_from: new Date().toISOString().slice(0, 10),
+    next_available_date: new Date().toISOString().slice(0, 10),
+    photos: [] as string[],
   });
 
-  async function addProperty(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await apiRequest('/api/admin/properties', { method: 'POST', token, body: propForm });
-      setBanner(`Property ${propForm.name} added!`);
-      setShowAddProp(false);
-      setPropForm({ code: '', name: '', name_so: '', city: 'Mogadishu', address: '', phone: '+252 61 555 0300' });
-      onRefresh();
-    } catch (err) {
-      setBanner((err as Error).message);
+  async function handleMultiImageUpload(
+    files: FileList | null,
+    currentPhotos: string[],
+    setter: (next: string[]) => void
+  ) {
+    if (!files || files.length === 0) return;
+    const urls: string[] = [];
+    for (const file of Array.from(files)) {
+      urls.push(await fileToDataUrl(file));
     }
+    setter([...currentPhotos, ...urls]);
   }
 
   async function addUnit(e: React.FormEvent) {
@@ -76,23 +89,23 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
       await apiRequest('/api/admin/units', { method: 'POST', token, body: form });
       setBanner(`Unit ${form.unit_number} added!`);
       setShowAdd(false);
-      setForm({ ...form, unit_number: '' });
+      setForm({ ...form, unit_number: '', photos: [] });
       onRefresh();
     } catch (err) {
       setBanner((err as Error).message);
     }
   }
 
-  async function saveUnitRates(e: React.FormEvent) {
+  async function saveUnitEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editingUnit) return;
     try {
       await apiRequest(`/api/admin/units/${editingUnit.id}`, {
         method: 'PATCH',
         token,
-        body: editRates,
+        body: editForm,
       });
-      setBanner(`Updated rates for ${editingUnit.unit_number}.`);
+      setBanner(`Updated ${editForm.unit_number} successfully.`);
       setEditingUnit(null);
       onRefresh();
     } catch (err) {
@@ -117,15 +130,8 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap justify-between items-center gap-2">
-        <h2 className="font-bold text-lg text-slate-900">Properties, Apartments & Serviced Offices</h2>
+        <h2 className="font-bold text-lg text-slate-900">Jowhara Apartment 2 — Apartments & Serviced Offices</h2>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAddProp(!showAddProp)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-slate-700 text-xs font-semibold"
-          >
-            <Building2 className="w-4 h-4" /> Add Property / Building
-          </button>
           <button
             type="button"
             onClick={() => setShowAdd(!showAdd)}
@@ -136,109 +142,129 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
         </div>
       </div>
 
-      {showAddProp && (
-        <form onSubmit={addProperty} className="bg-white rounded-2xl border border-stone-200 p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-          <input
-            required
-            placeholder="Code (e.g. HODAN-TOWER)"
-            value={propForm.code}
-            onChange={(e) => setPropForm({ ...propForm, code: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200 font-mono"
-          />
-          <input
-            required
-            placeholder="Property Name (EN)"
-            value={propForm.name}
-            onChange={(e) => setPropForm({ ...propForm, name: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <input
-            placeholder="Property Name (SO)"
-            value={propForm.name_so}
-            onChange={(e) => setPropForm({ ...propForm, name_so: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <input
-            required
-            placeholder="City"
-            value={propForm.city}
-            onChange={(e) => setPropForm({ ...propForm, city: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <input
-            required
-            placeholder="Street Address"
-            value={propForm.address}
-            onChange={(e) => setPropForm({ ...propForm, address: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-900 text-white font-semibold">
-            Save Property
-          </button>
-        </form>
-      )}
-
       {showAdd && (
-        <form onSubmit={addUnit} className="bg-white rounded-2xl border border-stone-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <select
-            value={form.property_id}
-            onChange={(e) => setForm({ ...form, property_id: Number(e.target.value) })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          >
-            {properties.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <input
-            required
-            placeholder="Unit No (e.g. A-302)"
-            value={form.unit_number}
-            onChange={(e) => setForm({ ...form, unit_number: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200 font-mono"
-          />
-          <select
-            value={form.category}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                category: e.target.value,
-                sub_type: e.target.value === 'office' ? 'Private Office' : '2BR',
-              })
-            }
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          >
-            <option value="apartment">Furnished Apartment</option>
-            <option value="office">Serviced Office</option>
-          </select>
-          <input
-            required
-            placeholder="Sub-type (2BR / Meeting Room)"
-            value={form.sub_type}
-            onChange={(e) => setForm({ ...form, sub_type: e.target.value })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <input
-            type="number"
-            placeholder="Monthly Rate $"
-            value={form.monthly_rate}
-            onChange={(e) => setForm({ ...form, monthly_rate: Number(e.target.value) })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <input
-            type="number"
-            placeholder="Daily Rate $"
-            value={form.daily_rate}
-            onChange={(e) => setForm({ ...form, daily_rate: Number(e.target.value) })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <input
-            type="number"
-            placeholder="Security Deposit $"
-            value={form.security_deposit}
-            onChange={(e) => setForm({ ...form, security_deposit: Number(e.target.value) })}
-            className="px-3 py-2 rounded-lg border border-stone-200"
-          />
-          <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-900 text-white font-semibold">
+        <form onSubmit={addUnit} className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="font-semibold block mb-1">Unit No *</label>
+              <input
+                required
+                placeholder="e.g. A-302 / O-306"
+                value={form.unit_number}
+                onChange={(e) => setForm({ ...form, unit_number: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Category *</label>
+              <select
+                value={form.category}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    category: e.target.value,
+                    sub_type: e.target.value === 'office' ? 'Private Office' : '2BR',
+                  })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              >
+                <option value="apartment">Furnished Apartment</option>
+                <option value="office">Serviced Office</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Type (e.g. 2BR / Office)</label>
+              <input
+                required
+                placeholder="2BR / Private Office"
+                value={form.sub_type}
+                onChange={(e) => setForm({ ...form, sub_type: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Tier (VIP / Normal)</label>
+              <select
+                value={form.tier}
+                onChange={(e) => setForm({ ...form, tier: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              >
+                <option value="Normal">Normal</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Monthly Rate ($)</label>
+              <input
+                type="number"
+                value={form.monthly_rate}
+                onChange={(e) => setForm({ ...form, monthly_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Weekly Rate ($)</label>
+              <input
+                type="number"
+                value={form.weekly_rate}
+                onChange={(e) => setForm({ ...form, weekly_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Daily Rate ($)</label>
+              <input
+                type="number"
+                value={form.daily_rate}
+                onChange={(e) => setForm({ ...form, daily_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Security Deposit ($)</label>
+              <input
+                type="number"
+                value={form.security_deposit}
+                onChange={(e) => setForm({ ...form, security_deposit: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-dashed border-stone-300 cursor-pointer hover:bg-stone-50">
+              <Upload className="w-4 h-4 text-emerald-700" />
+              <span>
+                Upload Apartment / Office Images (Optional — 1 or multiple photos)
+                {form.photos.length > 0 ? ` — ${form.photos.length} selected ✓` : ''}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => handleMultiImageUpload(e.target.files, form.photos, (photos) => setForm({ ...form, photos }))}
+              />
+            </label>
+            {form.photos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {form.photos.map((src, idx) => (
+                  <div key={idx} className="relative w-16 h-16 rounded-lg overflow-hidden border border-stone-200">
+                    <img src={src} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, photos: form.photos.filter((_, i) => i !== idx) })}
+                      className="absolute top-0.5 right-0.5 bg-rose-600 text-white rounded-full w-4 h-4 text-[10px] leading-none"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-900 text-white font-semibold">
             Save Unit
           </button>
         </form>
@@ -249,10 +275,10 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
           <thead className="bg-stone-50 text-slate-500 border-b border-stone-200">
             <tr>
               <th className="p-3 text-left">Unit</th>
-              <th className="p-3 text-left">Property</th>
-              <th className="p-3 text-left">Category / Type</th>
-              <th className="p-3 text-right">Monthly / Daily</th>
+              <th className="p-3 text-left">Category / Tier</th>
+              <th className="p-3 text-right">Monthly / Weekly / Daily</th>
               <th className="p-3 text-right">Deposit</th>
+              <th className="p-3 text-left">Use Between</th>
               <th className="p-3 text-left">Status</th>
               <th className="p-3 text-left">Actions</th>
             </tr>
@@ -260,15 +286,27 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
           <tbody className="divide-y divide-stone-100">
             {units.map((u) => (
               <tr key={u.id} className="hover:bg-stone-50/70">
-                <td className="p-3 font-mono font-bold text-slate-900">{u.unit_number}</td>
-                <td className="p-3 text-slate-600">{u.property_name}</td>
+                <td className="p-3 font-mono font-bold text-slate-900">
+                  {u.unit_number}
+                  <div className="text-[10px] font-sans font-normal text-slate-400">
+                    {(u.photos || []).length} photo(s)
+                  </div>
+                </td>
                 <td className="p-3">
-                  <span className="capitalize font-semibold">{u.category}</span> · {u.sub_type}
+                  <span className="capitalize font-semibold">{u.category}</span> · {u.sub_type}{' '}
+                  <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                    (u.tier || 'Normal') === 'VIP' ? 'bg-amber-100 text-amber-900' : 'bg-stone-100 text-slate-700'
+                  }`}>
+                    {u.tier || 'Normal'}
+                  </span>
                 </td>
                 <td className="p-3 text-right font-mono">
-                  {fmtMoney(u.monthly_rate)} / {fmtMoney(u.daily_rate)}
+                  {fmtMoney(u.monthly_rate)} / {fmtMoney(u.weekly_rate)} / {fmtMoney(u.daily_rate)}
                 </td>
                 <td className="p-3 text-right font-mono">{fmtMoney(u.security_deposit)}</td>
+                <td className="p-3 font-mono text-[11px] text-slate-600">
+                  {u.available_from || '-'} → {u.next_available_date || '-'}
+                </td>
                 <td className="p-3"><StatusBadge status={u.status} /></td>
                 <td className="p-3 flex items-center gap-2">
                   <select
@@ -286,14 +324,29 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
                     type="button"
                     onClick={() => {
                       setEditingUnit(u);
-                      setEditRates({
-                        monthly_rate: u.monthly_rate,
+                      setEditForm({
+                        unit_number: u.unit_number,
+                        category: u.category,
+                        sub_type: u.sub_type,
+                        tier: u.tier || 'Normal',
+                        floor: u.floor,
+                        bedrooms: u.bedrooms,
+                        bathrooms: u.bathrooms,
+                        max_occupants: u.max_occupants,
+                        hourly_rate: u.hourly_rate,
                         daily_rate: u.daily_rate,
+                        weekly_rate: u.weekly_rate,
+                        monthly_rate: u.monthly_rate,
                         security_deposit: u.security_deposit,
+                        status: u.status,
+                        available_from: u.available_from || '',
+                        next_available_date: u.next_available_date || '',
+                        description_en: u.description_en || '',
+                        photos: u.photos || [],
                       });
                     }}
                     className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-100"
-                    title="Edit Rates"
+                    title="Edit All Unit Fields"
                   >
                     <Edit3 className="w-3.5 h-3.5 text-slate-600" />
                   </button>
@@ -307,38 +360,172 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
       <Modal
         open={Boolean(editingUnit)}
         onClose={() => setEditingUnit(null)}
-        title={`Edit Rates — ${editingUnit?.unit_number}`}
+        title={`Edit Unit — ${editingUnit?.unit_number}`}
+        maxWidth="max-w-2xl"
       >
-        <form onSubmit={saveUnitRates} className="space-y-3 text-xs">
+        <form onSubmit={saveUnitEdit} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="font-semibold block mb-1">Unit Number</label>
+              <input
+                required
+                value={editForm.unit_number}
+                onChange={(e) => setEditForm({ ...editForm, unit_number: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Category</label>
+              <select
+                value={editForm.category}
+                onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              >
+                <option value="apartment">Apartment</option>
+                <option value="office">Office</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Type / Sub-Type</label>
+              <input
+                required
+                value={editForm.sub_type}
+                onChange={(e) => setEditForm({ ...editForm, sub_type: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Tier (VIP / Normal)</label>
+              <select
+                value={editForm.tier}
+                onChange={(e) => setEditForm({ ...editForm, tier: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              >
+                <option value="Normal">Normal</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Monthly Rate ($)</label>
+              <input
+                type="number"
+                value={editForm.monthly_rate}
+                onChange={(e) => setEditForm({ ...editForm, monthly_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Weekly Rate ($)</label>
+              <input
+                type="number"
+                value={editForm.weekly_rate}
+                onChange={(e) => setEditForm({ ...editForm, weekly_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Daily Rate ($)</label>
+              <input
+                type="number"
+                value={editForm.daily_rate}
+                onChange={(e) => setEditForm({ ...editForm, daily_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Hourly Rate ($)</label>
+              <input
+                type="number"
+                value={editForm.hourly_rate}
+                onChange={(e) => setEditForm({ ...editForm, hourly_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Security Deposit ($)</label>
+              <input
+                type="number"
+                value={editForm.security_deposit}
+                onChange={(e) => setEditForm({ ...editForm, security_deposit: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Status</label>
+              <select
+                value={editForm.status}
+                onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              >
+                <option value="Available">Available</option>
+                <option value="Occupied">Occupied</option>
+                <option value="Reserved">Reserved</option>
+                <option value="Cleaning">Cleaning</option>
+                <option value="Maintenance">Maintenance</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Use Between (From)</label>
+              <input
+                type="date"
+                value={editForm.available_from}
+                onChange={(e) => setEditForm({ ...editForm, available_from: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Use Between (To / Next Available)</label>
+              <input
+                type="date"
+                value={editForm.next_available_date}
+                onChange={(e) => setEditForm({ ...editForm, next_available_date: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="font-semibold block mb-1">Monthly Rate ($)</label>
-            <input
-              type="number"
-              value={editRates.monthly_rate}
-              onChange={(e) => setEditRates({ ...editRates, monthly_rate: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+            <label className="font-semibold block mb-1">Description</label>
+            <textarea
+              rows={2}
+              value={editForm.description_en}
+              onChange={(e) => setEditForm({ ...editForm, description_en: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-stone-200"
             />
           </div>
-          <div>
-            <label className="font-semibold block mb-1">Daily Rate ($)</label>
-            <input
-              type="number"
-              value={editRates.daily_rate}
-              onChange={(e) => setEditRates({ ...editRates, daily_rate: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
-            />
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-stone-300 cursor-pointer hover:bg-stone-50">
+              <Upload className="w-4 h-4 text-emerald-700" />
+              <span>Upload / Add Photos (Optional)</span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => handleMultiImageUpload(e.target.files, editForm.photos, (photos) => setEditForm({ ...editForm, photos }))}
+              />
+            </label>
+            {editForm.photos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {editForm.photos.map((src, idx) => (
+                  <div key={idx} className="relative w-14 h-14 rounded-lg overflow-hidden border border-stone-200">
+                    <img src={src} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, photos: editForm.photos.filter((_, i) => i !== idx) })}
+                      className="absolute top-0.5 right-0.5 bg-rose-600 text-white rounded-full w-4 h-4 text-[10px] leading-none"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          <div>
-            <label className="font-semibold block mb-1">Security Deposit ($)</label>
-            <input
-              type="number"
-              value={editRates.security_deposit}
-              onChange={(e) => setEditRates({ ...editRates, security_deposit: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
-            />
-          </div>
-          <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-900 text-white font-semibold">
-            Save Rate Changes
+
+          <button type="submit" className="px-5 py-2.5 rounded-xl bg-emerald-900 text-white font-semibold">
+            Save All Changes
           </button>
         </form>
       </Modal>
@@ -565,10 +752,24 @@ export function AdminCheckInOutPanel({
     resident_signature: 'Tenant Verified',
   });
 
+  const [checkinForm, setCheckinForm] = useState({
+    electricity_reading: 0,
+    water_reading: 0,
+    keys_count: 2,
+    notes: 'Move-in meter reading & handover recorded.',
+  });
+
   async function loadComparison(cid: number) {
     setSelectedContractId(cid);
     const res = await apiRequest(`/api/admin/inspections/compare/${cid}`, { token });
     setComparison(res);
+    if (res.checkIn) {
+      setCheckoutForm((prev) => ({
+        ...prev,
+        electricity_reading: Math.max(prev.electricity_reading, Number(res.checkIn.electricity_reading || 0)),
+        water_reading: Math.max(prev.water_reading, Number(res.checkIn.water_reading || 0)),
+      }));
+    }
     const init: Record<string, string> = {};
     (res.inventory || []).forEach((it: any) => {
       init[it.item_name] = it.condition || 'Good';
@@ -583,21 +784,34 @@ export function AdminCheckInOutPanel({
         item_name,
         condition,
       }));
+      const payload =
+        type === 'Check-in'
+          ? {
+              contract_id: selectedContractId,
+              type: 'Check-in',
+              ...checkinForm,
+              inventory_checklist: checklist,
+            }
+          : {
+              contract_id: selectedContractId,
+              type: 'Check-out',
+              ...checkoutForm,
+              room_photos: checkoutForm.room_photo_url ? [checkoutForm.room_photo_url] : [],
+              inventory_checklist: checklist,
+            };
       const res = await apiRequest('/api/admin/inspections', {
         method: 'POST',
         token,
-        body: {
-          contract_id: selectedContractId,
-          type,
-          ...checkoutForm,
-          room_photos: checkoutForm.room_photo_url ? [checkoutForm.room_photo_url] : [],
-          inventory_checklist: checklist,
-        },
+        body: payload,
       });
       setBanner(
         type === 'Check-out'
-          ? `Check-out completed! Refund due to tenant: ${fmtMoney(res.settlement?.refundDue || 0)}`
-          : 'Check-in inspection recorded!'
+          ? `Check-out completed! Balance: ${
+              res.settlement?.netBalance >= 0
+                ? `+${fmtMoney(res.settlement?.refundDue || 0)} Refund`
+                : `-${fmtMoney(res.settlement?.additionalBalanceOwed || 0)} Owed`
+            }`
+          : 'Check-in initial meter reading & handover recorded!'
       );
       loadComparison(selectedContractId);
       onRefresh();
@@ -656,7 +870,45 @@ export function AdminCheckInOutPanel({
                   <div>Unpaid Invoices Balance: <strong className="font-mono text-rose-700">{fmtMoney(comparison.unpaidInvoiceBalance)}</strong></div>
                 </div>
               ) : (
-                <p className="text-slate-500">No Check-in inspection recorded yet — submit form on right as Check-in or Check-out.</p>
+                <form onSubmit={(e) => submitInspection('Check-in', e)} className="space-y-3">
+                  <p className="text-slate-500">
+                    Record initial electricity & water meter reading when customer moves in (Aqris hore):
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="font-semibold block mb-1">Initial Electricity (kWh)</label>
+                      <input
+                        type="number"
+                        required
+                        value={checkinForm.electricity_reading}
+                        onChange={(e) => setCheckinForm({ ...checkinForm, electricity_reading: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Initial Water (m³)</label>
+                      <input
+                        type="number"
+                        required
+                        value={checkinForm.water_reading}
+                        onChange={(e) => setCheckinForm({ ...checkinForm, water_reading: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Keys Issued</label>
+                      <input
+                        type="number"
+                        value={checkinForm.keys_count}
+                        onChange={(e) => setCheckinForm({ ...checkinForm, keys_count: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200"
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-900 text-white font-semibold">
+                    Save Move-in Meter Reading
+                  </button>
+                </form>
               )}
             </div>
 
@@ -665,15 +917,30 @@ export function AdminCheckInOutPanel({
                 {comparison.checkOut ? 'Completed Check-out & Final Settlement' : 'Record Check-out Inspection & Settlement'}
               </h3>
               {comparison.checkOut ? (
-                <div className="space-y-2 bg-stone-50 p-4 rounded-xl">
-                  <div>Check-out Date: <strong>{comparison.checkOut.inspection_date}</strong></div>
-                  <div>Final Electricity: <strong className="font-mono">{comparison.checkOut.electricity_reading} kWh</strong></div>
-                  <div>Final Water: <strong className="font-mono">{comparison.checkOut.water_reading} m³</strong></div>
-                  <div>Keys Returned: <strong>{comparison.checkOut.keys_count}</strong></div>
-                  <pre className="text-[11px] font-mono bg-white p-2 rounded border border-stone-200 overflow-x-auto">
-                    {comparison.checkOut.final_settlement_json}
-                  </pre>
-                </div>
+                (() => {
+                  let st: any = {};
+                  try {
+                    st = JSON.parse(comparison.checkOut.final_settlement_json || '{}');
+                  } catch {
+                    st = {};
+                  }
+                  const netBal = Number(st.netBalance ?? (st.refundDue || 0) - (st.additionalBalanceOwed || 0));
+                  return (
+                    <div className="space-y-2 bg-stone-50 p-4 rounded-xl">
+                      <div>Check-out Date: <strong>{comparison.checkOut.inspection_date}</strong></div>
+                      <div>Electricity: <strong className="font-mono">{st.prevElec ?? '-'} → {comparison.checkOut.electricity_reading} kWh</strong> ({fmtMoney(st.elecAmount || 0)})</div>
+                      <div>Water: <strong className="font-mono">{st.prevWater ?? '-'} → {comparison.checkOut.water_reading} m³</strong> ({fmtMoney(st.waterAmount || 0)})</div>
+                      <div>Total Utilities + Deductions: <strong className="font-mono">{fmtMoney(st.totalDeductions || 0)}</strong></div>
+                      <div>Deposit Held Before: <strong className="font-mono">{fmtMoney(st.depositHeldBefore || 0)}</strong></div>
+                      <div className={`p-2.5 rounded-lg font-bold text-sm flex justify-between items-center ${
+                        netBal >= 0 ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'
+                      }`}>
+                        <span>{netBal >= 0 ? 'Final Balance (+ Refund to Customer)' : 'Final Balance (- Customer Owes Extra)'}</span>
+                        <span className="font-mono">{netBal >= 0 ? `+${fmtMoney(netBal)}` : `-${fmtMoney(Math.abs(netBal))}`}</span>
+                      </div>
+                    </div>
+                  );
+                })()
               ) : (
                 <form onSubmit={(e) => submitInspection('Check-out', e)} className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
@@ -790,7 +1057,7 @@ export function AdminUtilitiesPanel({
   setBanner,
 }: {
   token: string;
-  utilitiesData: { rates: any[]; readings: any[] } | null;
+  utilitiesData: { rates: any[]; readings: any[]; activeContracts?: any[] } | null;
   units: Unit[];
   properties: Property[];
   onRefresh: () => void;
@@ -803,16 +1070,32 @@ export function AdminUtilitiesPanel({
     water_rate: activeRate.water_rate,
   });
 
+  const defaultUnitId = units.find((u) => u.category === 'apartment')?.id || units[0]?.id || 1;
   const [readingForm, setReadingForm] = useState({
-    unit_id: units.find((u) => u.unit_number === 'A-101')?.id || units[0]?.id || 1,
-    period_label: 'January 2027',
-    electricity_prev: 1350,
-    electricity_curr: 1500,
-    water_prev: 96,
-    water_curr: 108,
+    unit_id: defaultUnitId,
+    period_label: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+    electricity_prev: 0,
+    electricity_curr: 0,
+    water_prev: 0,
+    water_curr: 0,
     reader_name: 'Eng. Liban Jama',
     meter_photo_url: '',
   });
+
+  function selectUnitForReading(unitId: number) {
+    const contractInfo = (utilitiesData?.activeContracts || []).find((c: any) => c.unit_id === unitId);
+    const lastReading = (utilitiesData?.readings || []).find((r: any) => r.unit_id === unitId);
+    const prevElec = Number(lastReading?.electricity_curr ?? contractInfo?.latest_electricity ?? contractInfo?.checkin_electricity ?? 0);
+    const prevWater = Number(lastReading?.water_curr ?? contractInfo?.latest_water ?? contractInfo?.checkin_water ?? 0);
+    setReadingForm((prev) => ({
+      ...prev,
+      unit_id: unitId,
+      electricity_prev: prevElec,
+      electricity_curr: prevElec,
+      water_prev: prevWater,
+      water_curr: prevWater,
+    }));
+  }
 
   const elecCons = Math.max(0, readingForm.electricity_curr - readingForm.electricity_prev);
   const waterCons = Math.max(0, readingForm.water_curr - readingForm.water_prev);
@@ -860,7 +1143,7 @@ export function AdminUtilitiesPanel({
               <label className="font-semibold block mb-1">Apartment Unit</label>
               <select
                 value={readingForm.unit_id}
-                onChange={(e) => setReadingForm({ ...readingForm, unit_id: Number(e.target.value) })}
+                onChange={(e) => selectUnitForReading(Number(e.target.value))}
                 className="w-full px-3 py-2 rounded-lg border border-stone-200"
               >
                 {units.filter((u) => u.category === 'apartment').map((u) => (
@@ -1005,6 +1288,34 @@ export function AdminUtilitiesPanel({
             ))}
           </div>
         </form>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+        <div className="p-3 border-b border-stone-200 font-bold text-slate-900">
+          Active Residents — Move-in Meter Baseline & Deposit Balance
+        </div>
+        <table className="w-full text-xs">
+          <thead className="bg-stone-50 text-slate-500 border-b border-stone-200">
+            <tr>
+              <th className="p-3 text-left">Unit</th>
+              <th className="p-3 text-left">Resident</th>
+              <th className="p-3 text-left">Move-in Elec / Water</th>
+              <th className="p-3 text-left">Latest Elec / Water</th>
+              <th className="p-3 text-right">Deposit Held</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {(utilitiesData?.activeContracts || []).map((c: any) => (
+              <tr key={c.contract_id}>
+                <td className="p-3 font-mono font-bold">{c.unit_number}</td>
+                <td className="p-3">{c.resident_name} ({c.resident_phone})</td>
+                <td className="p-3 font-mono">{c.checkin_electricity ?? 0} kWh / {c.checkin_water ?? 0} m³</td>
+                <td className="p-3 font-mono">{c.latest_electricity ?? c.checkin_electricity ?? 0} kWh / {c.latest_water ?? c.checkin_water ?? 0} m³</td>
+                <td className="p-3 text-right font-mono font-bold text-indigo-700">{fmtMoney(c.deposit_held)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">

@@ -26,6 +26,7 @@ export interface AuthSession {
   role: string;
   full_name: string;
   two_factor_verified: boolean;
+  allowed_tabs?: string[];
 }
 
 export interface AuthedRequest extends Request {
@@ -136,11 +137,35 @@ export function getSessionFromToken(token?: string): AuthSession | null {
   }
 
   let fullName = row.role;
+  let allowedTabs: string[] = [];
   if (row.user_type === 'staff') {
     const staff = db
-      .prepare('SELECT full_name FROM staff_users WHERE id = ?')
-      .get(row.user_id) as { full_name: string } | undefined;
-    if (staff) fullName = staff.full_name;
+      .prepare('SELECT full_name, allowed_tabs_json FROM staff_users WHERE id = ?')
+      .get(row.user_id) as { full_name: string; allowed_tabs_json?: string } | undefined;
+    if (staff) {
+      fullName = staff.full_name;
+      try {
+        const parsed = JSON.parse(staff.allowed_tabs_json || '[]');
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          allowedTabs = parsed;
+        }
+      } catch {
+        allowedTabs = [];
+      }
+    }
+    if (allowedTabs.length === 0) {
+      const roleRow = db
+        .prepare('SELECT allowed_tabs_json FROM staff_roles WHERE name = ?')
+        .get(row.role) as { allowed_tabs_json?: string } | undefined;
+      if (roleRow?.allowed_tabs_json) {
+        try {
+          const parsedRole = JSON.parse(roleRow.allowed_tabs_json);
+          if (Array.isArray(parsedRole)) allowedTabs = parsedRole;
+        } catch {
+          allowedTabs = [];
+        }
+      }
+    }
   } else {
     const res = db
       .prepare('SELECT full_name FROM residents WHERE id = ?')
@@ -155,6 +180,7 @@ export function getSessionFromToken(token?: string): AuthSession | null {
     role: row.role,
     full_name: fullName,
     two_factor_verified: Boolean(row.two_factor_verified),
+    allowed_tabs: allowedTabs,
   };
 }
 
@@ -186,7 +212,8 @@ export function requireStaff(allowedRoles?: StaffRole[]) {
       allowedRoles &&
       allowedRoles.length > 0 &&
       session.role !== 'Super Admin' &&
-      !allowedRoles.includes(session.role as StaffRole)
+      !allowedRoles.includes(session.role as StaffRole) &&
+      !(session.allowed_tabs && session.allowed_tabs.length > 0)
     ) {
       res.status(403).json({ error: `Role '${session.role}' is not authorized for this action` });
       return;

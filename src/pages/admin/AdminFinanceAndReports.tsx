@@ -1115,6 +1115,7 @@ export function AdminSecurityAndAlertsPanel({
   token,
   notifications,
   staff,
+  roles = [],
   auditLogs,
   smartDevices,
   visitors = [],
@@ -1126,6 +1127,7 @@ export function AdminSecurityAndAlertsPanel({
   token: string;
   notifications: any[];
   staff: any[];
+  roles?: any[];
   auditLogs: any[];
   smartDevices: any[];
   visitors?: any[];
@@ -1133,6 +1135,30 @@ export function AdminSecurityAndAlertsPanel({
   onRefresh: () => void;
   setBanner: (msg: string) => void;
 }) {
+  const ALL_ADMIN_TABS = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'units', label: 'Apartments & Offices' },
+    { id: 'applications', label: 'Applications' },
+    { id: 'residents', label: 'Residents & Contracts' },
+    { id: 'checkinout', label: 'Check-In / Check-Out' },
+    { id: 'utilities', label: 'Electricity & Water' },
+    { id: 'inventory', label: 'Inventory & Damages' },
+    { id: 'finance', label: 'Finance & Accounting' },
+    { id: 'restaurant', label: 'Restaurant' },
+    { id: 'transfers', label: 'Transfers & Tours' },
+    { id: 'tickets', label: 'Service Tickets' },
+    { id: 'forms', label: 'Printable Forms' },
+    { id: 'reports', label: 'Reports' },
+    { id: 'notifications', label: 'Notifications' },
+    { id: 'security', label: 'Staff & Security' },
+  ];
+
+  const [newRole, setNewRole] = useState({
+    name: '',
+    description: '',
+    allowed_tabs: ['overview', 'units', 'applications', 'notifications'] as string[],
+  });
+
   const [newStaff, setNewStaff] = useState({
     username: '',
     full_name: '',
@@ -1140,7 +1166,9 @@ export function AdminSecurityAndAlertsPanel({
     email: '',
     phone: '',
     password: 'Staff123!',
+    allowed_tabs: [] as string[],
   });
+  const [editingStaffPerms, setEditingStaffPerms] = useState<any | null>(null);
   const [visitorForm, setVisitorForm] = useState({
     unit_id: units?.[0]?.id || 1,
     visitor_name: '',
@@ -1149,40 +1177,75 @@ export function AdminSecurityAndAlertsPanel({
     purpose: 'Resident Visit',
   });
 
+  const allRoleNames = Array.from(
+    new Set([
+      'Super Admin',
+      'Property Manager',
+      'Receptionist',
+      'Accountant',
+      'Restaurant Manager',
+      'Kitchen Staff',
+      'Housekeeping',
+      'Maintenance Staff',
+      'Driver / Tour Guide',
+      'Security',
+      ...roles.map((r: any) => r.name),
+    ])
+  );
+
   if (mode === 'notifications') {
     return (
       <div className="space-y-4 text-xs">
         <div className="bg-white rounded-2xl border border-stone-200 p-4 flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h2 className="font-bold text-base text-slate-900">Automatic SMS, WhatsApp & Email Reminders</h2>
-            <p className="text-slate-500">Triggers Rent (7/3/1d), Overdue Payment, Contract Expiry (30/15/7d) & Service Updates.</p>
+            <h2 className="font-bold text-base text-slate-900">Cashier Booking Alerts & Automated Reminders</h2>
+            <p className="text-slate-500">Live notifications for new Apartment/Office bookings, Rent, Overdue Payment & Contract Expiry.</p>
           </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const res = await apiRequest('/api/admin/notifications/run-reminders', {
-                method: 'POST',
-                token,
-              });
-              setBanner(`Dispatched ${res.createdCount} automated reminders!`);
-              onRefresh();
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 text-white font-semibold"
-          >
-            <Bell className="w-4 h-4" /> Run Automated Reminder Sweep
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                await apiRequest('/api/admin/notifications/mark-read', { method: 'POST', token });
+                setBanner('All notifications marked as read.');
+                onRefresh();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-slate-700 font-semibold"
+            >
+              Mark All Read
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await apiRequest('/api/admin/notifications/run-reminders', {
+                  method: 'POST',
+                  token,
+                });
+                setBanner(`Dispatched ${res.createdCount} automated reminders!`);
+                onRefresh();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 text-white font-semibold"
+            >
+              <Bell className="w-4 h-4" /> Run Automated Reminder Sweep
+            </button>
+          </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100">
           {notifications.map((n) => (
-            <div key={n.id} className="p-3.5 flex justify-between items-start gap-3">
+            <div
+              key={n.id}
+              className={`p-3.5 flex justify-between items-start gap-3 ${
+                n.recipient_type === 'Staff' && !n.is_read ? 'bg-amber-50/70' : ''
+              }`}
+            >
               <div>
                 <div className="font-bold text-slate-900">
                   [{n.channel}] {n.trigger_type} → {n.recipient_name} ({n.recipient_contact})
                 </div>
                 <p className="text-slate-600 mt-0.5">{n.message}</p>
+                <span className="text-[10px] text-slate-400 font-mono">{n.created_at}</span>
               </div>
-              <StatusBadge status={n.status} />
+              <StatusBadge status={n.is_read ? 'Read' : n.status} />
             </div>
           ))}
         </div>
@@ -1216,6 +1279,83 @@ export function AdminSecurityAndAlertsPanel({
         </div>
       </div>
 
+      {/* Create Custom Staff Role & Allowed Tabs */}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await apiRequest('/api/admin/roles', { method: 'POST', token, body: newRole });
+            setBanner(`Saved custom role "${newRole.name}" with ${newRole.allowed_tabs.length} permitted sections.`);
+            setNewRole({ name: '', description: '', allowed_tabs: ['overview'] });
+            onRefresh();
+          } catch (err) {
+            setBanner((err as Error).message);
+          }
+        }}
+        className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3"
+      >
+        <div className="font-bold text-sm text-slate-900">Create Custom Staff Role (Choose What Admin Sections to Show/Hide)</div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            required
+            placeholder="Role Name (e.g. Cashier / Front Desk)"
+            value={newRole.name}
+            onChange={(e) => setNewRole({ ...newRole, name: e.target.value })}
+            className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <input
+            placeholder="Description (Optional)"
+            value={newRole.description}
+            onChange={(e) => setNewRole({ ...newRole, description: e.target.value })}
+            className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <button type="submit" className="px-4 py-2 rounded-xl bg-amber-600 text-white font-semibold">
+            Save Role Permissions
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ALL_ADMIN_TABS.map((tItem) => {
+            const checked = newRole.allowed_tabs.includes(tItem.id);
+            return (
+              <label key={tItem.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer ${
+                checked ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold' : 'bg-stone-50 border-stone-200 text-slate-600'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) => {
+                    const next = e.target.checked
+                      ? [...newRole.allowed_tabs, tItem.id]
+                      : newRole.allowed_tabs.filter((x) => x !== tItem.id);
+                    setNewRole({ ...newRole, allowed_tabs: next });
+                  }}
+                />
+                {tItem.label}
+              </label>
+            );
+          })}
+        </div>
+        {roles.length > 0 && (
+          <div className="pt-2 border-t border-stone-100 flex flex-wrap gap-2">
+            {roles.map((r: any) => (
+              <div key={r.id} className="px-2.5 py-1 rounded-lg bg-stone-100 text-[11px] flex items-center gap-2">
+                <strong>{r.name}</strong> ({(r.allowed_tabs || []).length} tabs)
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiRequest(`/api/admin/roles/${r.id}`, { method: 'DELETE', token });
+                    onRefresh();
+                  }}
+                  className="text-rose-600 font-bold"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </form>
+
       {/* Add Staff User */}
       <form
         onSubmit={async (e) => {
@@ -1223,65 +1363,84 @@ export function AdminSecurityAndAlertsPanel({
           try {
             await apiRequest('/api/admin/staff', { method: 'POST', token, body: newStaff });
             setBanner(`Added staff account ${newStaff.full_name} (${newStaff.role}).`);
-            setNewStaff({ username: '', full_name: '', role: 'Receptionist', email: '', phone: '', password: 'Staff123!' });
+            setNewStaff({ username: '', full_name: '', role: 'Receptionist', email: '', phone: '', password: 'Staff123!', allowed_tabs: [] });
             onRefresh();
           } catch (err) {
             setBanner((err as Error).message);
           }
         }}
-        className="bg-white rounded-2xl border border-stone-200 p-4 grid grid-cols-2 sm:grid-cols-6 gap-2 items-end"
+        className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3"
       >
-        <input
-          required
-          placeholder="Username"
-          value={newStaff.username}
-          onChange={(e) => setNewStaff({ ...newStaff, username: e.target.value })}
-          className="px-3 py-2 rounded-lg border border-stone-200"
-        />
-        <input
-          required
-          placeholder="Full Name"
-          value={newStaff.full_name}
-          onChange={(e) => setNewStaff({ ...newStaff, full_name: e.target.value })}
-          className="px-3 py-2 rounded-lg border border-stone-200"
-        />
-        <select
-          value={newStaff.role}
-          onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value })}
-          className="px-2 py-2 rounded-lg border border-stone-200"
-        >
-          {[
-            'Super Admin',
-            'Property Manager',
-            'Receptionist',
-            'Accountant',
-            'Restaurant Manager',
-            'Kitchen Staff',
-            'Housekeeping',
-            'Maintenance Staff',
-            'Driver / Tour Guide',
-            'Security',
-          ].map((r) => (
-            <option key={r} value={r}>{r}</option>
-          ))}
-        </select>
-        <input
-          placeholder="Phone"
-          value={newStaff.phone}
-          onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
-          className="px-3 py-2 rounded-lg border border-stone-200"
-        />
-        <input
-          required
-          type="password"
-          placeholder="Password"
-          value={newStaff.password}
-          onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })}
-          className="px-3 py-2 rounded-lg border border-stone-200"
-        />
-        <button type="submit" className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-emerald-900 text-white font-semibold">
-          <Plus className="w-3.5 h-3.5" /> Add Staff
-        </button>
+        <div className="font-bold text-sm text-slate-900">Create Staff User Account</div>
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
+          <input
+            required
+            placeholder="Username"
+            value={newStaff.username}
+            onChange={(e) => setNewStaff({ ...newStaff, username: e.target.value })}
+            className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <input
+            required
+            placeholder="Full Name"
+            value={newStaff.full_name}
+            onChange={(e) => setNewStaff({ ...newStaff, full_name: e.target.value })}
+            className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <select
+            value={newStaff.role}
+            onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value })}
+            className="px-2 py-2 rounded-lg border border-stone-200"
+          >
+            {allRoleNames.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </select>
+          <input
+            placeholder="Phone"
+            value={newStaff.phone}
+            onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
+            className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <input
+            required
+            type="password"
+            placeholder="Password"
+            value={newStaff.password}
+            onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })}
+            className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <button type="submit" className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-emerald-900 text-white font-semibold">
+            <Plus className="w-3.5 h-3.5" /> Add Staff
+          </button>
+        </div>
+        <div>
+          <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
+            Custom Visible Sections for this User (leave unchecked to use Role defaults):
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ALL_ADMIN_TABS.map((tItem) => {
+              const checked = newStaff.allowed_tabs.includes(tItem.id);
+              return (
+                <label key={tItem.id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                  checked ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold' : 'bg-stone-50 border-stone-200 text-slate-600'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? [...newStaff.allowed_tabs, tItem.id]
+                        : newStaff.allowed_tabs.filter((x) => x !== tItem.id);
+                      setNewStaff({ ...newStaff, allowed_tabs: next });
+                    }}
+                  />
+                  {tItem.label}
+                </label>
+              );
+            })}
+          </div>
+        </div>
       </form>
 
       <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
@@ -1291,6 +1450,7 @@ export function AdminSecurityAndAlertsPanel({
               <th className="p-3 text-left">Staff Name</th>
               <th className="p-3 text-left">Username</th>
               <th className="p-3 text-left">Role</th>
+              <th className="p-3 text-left">Visible Tabs</th>
               <th className="p-3 text-left">2FA Security</th>
             </tr>
           </thead>
@@ -1300,6 +1460,15 @@ export function AdminSecurityAndAlertsPanel({
                 <td className="p-3 font-semibold">{s.full_name}</td>
                 <td className="p-3 font-mono">{s.username}</td>
                 <td className="p-3"><StatusBadge status={s.role} /></td>
+                <td className="p-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingStaffPerms({ ...s, allowed_tabs: s.allowed_tabs || [] })}
+                    className="px-2.5 py-1 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 font-semibold text-slate-700"
+                  >
+                    {(s.allowed_tabs || []).length > 0 ? `${s.allowed_tabs.length} Custom Tabs` : 'Role Default'} · Edit
+                  </button>
+                </td>
                 <td className="p-3">
                   <button
                     type="button"
@@ -1323,6 +1492,56 @@ export function AdminSecurityAndAlertsPanel({
           </tbody>
         </table>
       </div>
+
+      {editingStaffPerms && (
+        <div className="bg-white rounded-2xl border-2 border-emerald-700 p-4 space-y-3">
+          <div className="flex justify-between items-center">
+            <div className="font-bold text-sm text-slate-900">
+              Edit Permissions for {editingStaffPerms.full_name} ({editingStaffPerms.username})
+            </div>
+            <button type="button" onClick={() => setEditingStaffPerms(null)} className="text-slate-500 underline">
+              Close
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ALL_ADMIN_TABS.map((tItem) => {
+              const checked = (editingStaffPerms.allowed_tabs || []).includes(tItem.id);
+              return (
+                <label key={tItem.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer ${
+                  checked ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold' : 'bg-stone-50 border-stone-200 text-slate-600'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      const curr = editingStaffPerms.allowed_tabs || [];
+                      const next = e.target.checked ? [...curr, tItem.id] : curr.filter((x: string) => x !== tItem.id);
+                      setEditingStaffPerms({ ...editingStaffPerms, allowed_tabs: next });
+                    }}
+                  />
+                  {tItem.label}
+                </label>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await apiRequest(`/api/admin/staff/${editingStaffPerms.id}`, {
+                method: 'PATCH',
+                token,
+                body: { allowed_tabs: editingStaffPerms.allowed_tabs },
+              });
+              setBanner(`Updated visible Admin sections for ${editingStaffPerms.full_name}.`);
+              setEditingStaffPerms(null);
+              onRefresh();
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-900 text-white font-semibold"
+          >
+            Save User Permissions
+          </button>
+        </div>
+      )}
 
       {/* Phase 3 Smart Locks & Smart Meters Readiness */}
       <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3">

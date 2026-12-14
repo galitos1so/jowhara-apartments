@@ -108,6 +108,7 @@ export function AdminDashboard({
   const [reportsData, setReportsData] = useState<any>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [residents, setResidents] = useState<any[]>([]);
   const [residentsCanReveal, setResidentsCanReveal] = useState(false);
@@ -120,7 +121,7 @@ export function AdminDashboard({
     const pQs = selectedPropertyId !== 'all' ? `?propertyId=${selectedPropertyId}` : '';
 
     try {
-      const [ov, un, ap, ins, ut, inv, fin, op, fc, rep, notifs, st, aud, resRes, sdRes, visRes] = await Promise.all([
+      const [ov, un, ap, ins, ut, inv, fin, op, fc, rep, notifs, st, rls, aud, resRes, sdRes, visRes] = await Promise.all([
         apiRequest(`/api/admin/overview${pQs}`, { token }),
         apiRequest<Unit[]>(`/api/public/units${pQs}`),
         apiRequest(`/api/admin/applications${rev ? '?reveal=1' : ''}`, { token }),
@@ -133,6 +134,7 @@ export function AdminDashboard({
         apiRequest(`/api/admin/reports${pQs}`, { token }),
         apiRequest('/api/admin/notifications', { token }),
         apiRequest('/api/admin/staff', { token }),
+        apiRequest('/api/admin/roles', { token }),
         apiRequest('/api/admin/audit-logs', { token }),
         apiRequest(`/api/admin/residents${rev ? '?reveal=1' : ''}`, { token }),
         apiRequest('/api/admin/smart-devices', { token }),
@@ -150,6 +152,7 @@ export function AdminDashboard({
       setReportsData(rep);
       setNotifications(notifs);
       setStaff(st);
+      setRoles(rls || []);
       setAuditLogs(aud);
       setResidents(resRes?.residents || []);
       setResidentsCanReveal(Boolean(resRes?.canRevealPii));
@@ -163,6 +166,12 @@ export function AdminDashboard({
   useEffect(() => {
     if (token && user?.user_type === 'staff') {
       loadAll();
+      const timer = setInterval(() => {
+        apiRequest<any[]>('/api/admin/notifications', { token })
+          .then(setNotifications)
+          .catch(() => {});
+      }, 15000);
+      return () => clearInterval(timer);
     }
   }, [token, user?.id, selectedPropertyId]);
 
@@ -272,7 +281,16 @@ export function AdminDashboard({
     Security: ['overview', 'applications', 'residents', 'transfers', 'tickets', 'security'],
   };
 
-  const allowedTabs = ROLE_TABS[user.role] || ROLE_TABS['Super Admin'];
+  const allowedTabs: AdminTab[] =
+    user.role === 'Super Admin'
+      ? ROLE_TABS['Super Admin']
+      : user.allowed_tabs && user.allowed_tabs.length > 0
+      ? (user.allowed_tabs as AdminTab[])
+      : ROLE_TABS[user.role] || ['overview'];
+
+  const unreadStaffNotifs = notifications.filter(
+    (n) => n.recipient_type === 'Staff' && !n.is_read
+  );
 
   const allSidebarItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: t(lang, 'dashboard'), icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -335,14 +353,21 @@ export function AdminDashboard({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition ${
                   tab === item.id
                     ? 'bg-emerald-900 text-white'
                     : 'text-slate-700 hover:bg-stone-100'
                 }`}
               >
-                {item.icon}
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-2.5 truncate">
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.id === 'notifications' && unreadStaffNotifs.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                    {unreadStaffNotifs.length}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -350,6 +375,41 @@ export function AdminDashboard({
 
         {/* Main Workspace */}
         <main className="lg:col-span-9 space-y-5">
+          {unreadStaffNotifs.length > 0 && (
+            <div className="no-print p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-wrap justify-between items-center gap-2 shadow-xs">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-700 shrink-0" />
+                <div>
+                  <strong>{unreadStaffNotifs[0].trigger_type}:</strong> {unreadStaffNotifs[0].message}
+                  {unreadStaffNotifs.length > 1 && (
+                    <span className="ml-1 text-amber-800 font-semibold">
+                      (+{unreadStaffNotifs.length - 1} more)
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('notifications')}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold"
+                >
+                  View Alerts
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiRequest('/api/admin/notifications/mark-read', { method: 'POST', token });
+                    loadAll();
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-amber-900 font-semibold"
+                >
+                  Mark Read
+                </button>
+              </div>
+            </div>
+          )}
+
           {banner && (
             <div className="no-print p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex justify-between items-center">
               <span>{banner}</span>
@@ -513,6 +573,7 @@ export function AdminDashboard({
               token={token}
               notifications={notifications}
               staff={staff}
+              roles={roles}
               auditLogs={auditLogs}
               smartDevices={smartDevices}
               visitors={visitors}

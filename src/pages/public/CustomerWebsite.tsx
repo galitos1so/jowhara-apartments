@@ -48,7 +48,8 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
   const [loading, setLoading] = useState(true);
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'apartment' | 'office'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Available'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Available' | 'Occupied'>('all');
+  const [tierFilter, setTierFilter] = useState<'all' | 'VIP' | 'Normal'>('all');
   const [minBedrooms, setMinBedrooms] = useState<number>(0);
   const [minGuests, setMinGuests] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -71,18 +72,20 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
     nationality: 'Somali',
     id_type: 'Passport',
     id_number: '',
-    id_document_url: 'passport-upload.pdf',
+    id_document_url: '',
     current_address: '',
     workplace: '',
     emergency_contact: '',
     move_in_date: '2026-12-15',
-    lease_duration_months: 6,
+    stay_unit: 'months' as 'months' | 'days',
+    stay_count: 1,
+    lease_duration_months: 1,
     occupants_count: 1,
     co_occupants: [{ name: '', relation: '', id: '' }],
     guarantor_name: '',
     guarantor_phone: '',
     guarantor_id_number: '',
-    guarantor_id_doc_url: 'guarantor-id.pdf',
+    guarantor_id_doc_url: '',
     guarantor_address: '',
     guarantor_relationship: '',
     guarantor_consent: false,
@@ -105,6 +108,8 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
     customer_phone: '',
     customer_email: '',
     company_name: '',
+    customer_id_number: '',
+    customer_id_doc_url: '',
     rate_type: 'daily' as 'hourly' | 'daily' | 'weekly' | 'monthly',
     start_datetime: '2026-12-15T09:00',
     end_datetime: '2026-12-15T17:00',
@@ -130,7 +135,6 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
       if (selectedPropertyId !== 'all') qs.set('propertyId', selectedPropertyId);
       if (categoryFilter !== 'all') qs.set('category', categoryFilter);
       if (statusFilter !== 'all') qs.set('status', statusFilter);
-      if (checkInDate) qs.set('checkIn', checkInDate);
       if (minBedrooms > 0) qs.set('bedrooms', String(minBedrooms));
       if (minGuests > 0) qs.set('minOccupants', String(minGuests));
 
@@ -149,27 +153,57 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
 
   useEffect(() => {
     loadPublicData();
-  }, [selectedPropertyId, categoryFilter, statusFilter, checkInDate, minBedrooms, minGuests]);
+  }, [selectedPropertyId, categoryFilter, statusFilter, minBedrooms, minGuests]);
 
   const filteredUnits = units.filter((u) => {
+    if (tierFilter !== 'all' && (u.tier || 'Normal') !== tierFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
       u.unit_number.toLowerCase().includes(q) ||
       u.sub_type.toLowerCase().includes(q) ||
+      (u.tier || 'Normal').toLowerCase().includes(q) ||
       (u.property_name || '').toLowerCase().includes(q) ||
       u.description_en.toLowerCase().includes(q)
     );
   });
 
+  function estimateApartmentRent() {
+    if (!applyUnit) return { rent: 0, deposit: 0, total: 0, label: '' };
+    const count = Math.max(1, Number(appForm.stay_count || 1));
+    const rent =
+      appForm.stay_unit === 'days'
+        ? count * Number(applyUnit.daily_rate || 0)
+        : count * Number(applyUnit.monthly_rate || 0);
+    const deposit = Number(applyUnit.security_deposit || 0);
+    const label =
+      appForm.stay_unit === 'days'
+        ? `${count} ${count === 1 ? 'Day' : 'Days'} × ${fmtMoney(applyUnit.daily_rate)}/day`
+        : `${count} ${count === 1 ? 'Month' : 'Months'} × ${fmtMoney(applyUnit.monthly_rate)}/mo`;
+    return { rent, deposit, total: rent + deposit, label };
+  }
+
   async function handleApplicationSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!applyUnit) return;
     setAppError('');
+    if (!appForm.id_document_url) {
+      setAppError(lang === 'so' ? 'Fadlan soo geli sawirka Passport-ka ama ID-ga.' : 'Please upload your Passport or National ID document.');
+      return;
+    }
+    if (!appForm.guarantor_id_doc_url) {
+      setAppError(lang === 'so' ? 'Fadlan soo geli aqoonsiga Damiinka (Guarantor ID).' : 'Please upload Guarantor ID document.');
+      return;
+    }
     setAppSubmitting(true);
     try {
+      const monthsVal =
+        appForm.stay_unit === 'days'
+          ? Math.max(1, Math.ceil(appForm.stay_count / 30))
+          : Math.max(1, Number(appForm.stay_count || 1));
       const payload = {
         ...appForm,
+        lease_duration_months: monthsVal,
         unit_id: applyUnit.id,
         co_occupants:
           appForm.occupants_count > 1
@@ -211,6 +245,10 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
     e.preventDefault();
     if (!officeUnit) return;
     setOfficeError('');
+    if (!officeForm.customer_id_number.trim() || !officeForm.customer_id_doc_url) {
+      setOfficeError(lang === 'so' ? 'Fadlan geli lambarka Passport/ID oo soo geli sawirka document-ga.' : 'Passport / ID number and document upload are required.');
+      return;
+    }
     try {
       const res = await apiRequest<{ booking_code: string; total_amount: number }>(
         '/api/public/office-bookings',
@@ -222,6 +260,8 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
             customer_phone: officeForm.customer_phone,
             customer_email: officeForm.customer_email,
             company_name: officeForm.company_name,
+            customer_id_number: officeForm.customer_id_number,
+            customer_id_doc_url: officeForm.customer_id_doc_url,
             rate_type: officeForm.rate_type,
             start_datetime: officeForm.start_datetime,
             end_datetime: officeForm.end_datetime,
@@ -402,17 +442,26 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
               <option value={4}>4+ Guests</option>
               <option value={6}>6+ Guests</option>
             </select>
-            <button
-              type="button"
-              onClick={() => setStatusFilter(statusFilter === 'all' ? 'Available' : 'all')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
-                statusFilter === 'Available'
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                  : 'bg-white border-stone-200 text-slate-600'
-              }`}
+            <select
+              aria-label="Tier filter"
+              value={tierFilter}
+              onChange={(e) => setTierFilter(e.target.value as any)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold border border-stone-200 bg-white text-slate-700"
             >
-              {statusFilter === 'Available' ? `✓ ${t(lang, 'availableOnly')}` : t(lang, 'allStatuses')}
-            </button>
+              <option value="all">{lang === 'so' ? 'Dhammaan (VIP & Normal)' : 'All Tiers (VIP & Normal)'}</option>
+              <option value="VIP">VIP Only</option>
+              <option value="Normal">Normal Only</option>
+            </select>
+            <select
+              aria-label="Status filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold border border-stone-200 bg-white text-slate-700"
+            >
+              <option value="all">{lang === 'so' ? 'Dhammaan (Banaan & Lagu jiro)' : 'All (Available & Occupied)'}</option>
+              <option value="Available">{lang === 'so' ? 'Banaan oo kaliya' : 'Available Only'}</option>
+              <option value="Occupied">{lang === 'so' ? 'Lagu jiro oo kaliya' : 'Occupied Only'}</option>
+            </select>
           </div>
         </div>
 
@@ -440,11 +489,18 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
                       {unit.unit_number}
                     </span>
                     <StatusBadge status={unit.status} />
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                      (unit.tier || 'Normal') === 'VIP'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-white/90 text-slate-700'
+                    }`}>
+                      {unit.tier || 'Normal'}
+                    </span>
                   </div>
                   <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-white/95 text-slate-900 text-xs font-bold shadow-xs">
                     {unit.category === 'apartment'
-                      ? `${fmtMoney(unit.monthly_rate)} ${t(lang, 'perMonth')}`
-                      : `${fmtMoney(unit.hourly_rate)} ${t(lang, 'perHour')} · ${fmtMoney(unit.daily_rate)} ${t(lang, 'perDay')}`}
+                      ? `${fmtMoney(unit.monthly_rate)}/mo · ${fmtMoney(unit.daily_rate)}/day`
+                      : `${fmtMoney(unit.hourly_rate)} ${t(lang, 'perHour')} · ${fmtMoney(unit.daily_rate)} ${t(lang, 'perDay')} · ${fmtMoney(unit.monthly_rate)}/mo`}
                   </div>
                 </div>
 
@@ -870,18 +926,69 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Lease Duration (Months) *</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={36}
-                    required
-                    value={appForm.lease_duration_months}
-                    onChange={(e) =>
-                      setAppForm({ ...appForm, lease_duration_months: Number(e.target.value) })
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-stone-200"
-                  />
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    {lang === 'so' ? 'Muddada (Bilo ama Maalmo) *' : 'Stay Duration (Months / Days) *'}
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={appForm.stay_unit}
+                      onChange={(e) =>
+                        setAppForm({ ...appForm, stay_unit: e.target.value as 'months' | 'days', stay_count: 1 })
+                      }
+                      className="px-2.5 py-2 rounded-lg border border-stone-200 bg-white font-semibold"
+                    >
+                      <option value="months">{lang === 'so' ? 'Bilo (Months)' : 'Months'}</option>
+                      <option value="days">{lang === 'so' ? 'Maalmo (Days)' : 'Days'}</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      max={appForm.stay_unit === 'days' ? 365 : 36}
+                      required
+                      value={appForm.stay_count}
+                      onChange={(e) =>
+                        setAppForm({
+                          ...appForm,
+                          stay_count: Math.max(1, Number(e.target.value)),
+                          lease_duration_months:
+                            appForm.stay_unit === 'days'
+                              ? Math.max(1, Math.ceil(Number(e.target.value) / 30))
+                              : Math.max(1, Number(e.target.value)),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {[
+                      { label: '1 Mo', unit: 'months' as const, count: 1 },
+                      { label: '2 Mo', unit: 'months' as const, count: 2 },
+                      { label: '3 Mo', unit: 'months' as const, count: 3 },
+                      { label: '7 Days', unit: 'days' as const, count: 7 },
+                      { label: '15 Days', unit: 'days' as const, count: 15 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setAppForm({
+                            ...appForm,
+                            stay_unit: preset.unit,
+                            stay_count: preset.count,
+                            lease_duration_months:
+                              preset.unit === 'days' ? Math.max(1, Math.ceil(preset.count / 30)) : preset.count,
+                          })
+                        }
+                        className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                          appForm.stay_unit === preset.unit && appForm.stay_count === preset.count
+                            ? 'bg-emerald-900 text-white border-emerald-900'
+                            : 'bg-stone-50 border-stone-200 text-slate-600'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">
@@ -916,21 +1023,45 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
                   </label>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">ID Document Upload *</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Passport / ID Document Upload *</label>
                   <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-stone-300 cursor-pointer hover:bg-stone-50">
                     <Upload className="w-3.5 h-3.5 text-emerald-700" />
-                    <span className="truncate text-slate-600">{appForm.id_document_url.slice(0, 24)}</span>
+                    <span className="truncate text-slate-600">
+                      {appForm.id_document_url ? `✓ ${appForm.id_document_url.slice(0, 24)}` : 'Upload Passport / ID *'}
+                    </span>
                     <input
                       type="file"
+                      accept="image/*,.pdf"
                       className="hidden"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const f = e.target.files?.[0];
-                        if (f) setAppForm({ ...appForm, id_document_url: f.name });
+                        if (f) setAppForm({ ...appForm, id_document_url: await fileToDataUrl(f) });
                       }}
                     />
                   </label>
                 </div>
               </div>
+
+              {/* Auto-Calculated Price Summary for Customer */}
+              {applyUnit && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1 text-xs">
+                  <div className="font-bold text-emerald-950">
+                    {lang === 'so' ? 'Xisaabta Qiimaha (Auto-Calculated)' : 'Automatic Stay Price Breakdown'}
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Rent ({estimateApartmentRent().label})</span>
+                    <strong className="font-mono">{fmtMoney(estimateApartmentRent().rent)}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Security Deposit (Refundable Trust)</span>
+                    <strong className="font-mono">{fmtMoney(estimateApartmentRent().deposit)}</strong>
+                  </div>
+                  <div className="flex justify-between pt-1.5 border-t border-emerald-200 text-sm font-bold text-emerald-950">
+                    <span>Total Initial Move-in Amount</span>
+                    <span className="font-mono">{fmtMoney(estimateApartmentRent().total)}</span>
+                  </div>
+                </div>
+              )}
 
               {appForm.occupants_count > 1 && (
                 <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
@@ -1243,6 +1374,34 @@ export function CustomerWebsite({ lang, selectedPropertyId }: Props) {
                     onChange={(e) => setOfficeForm({ ...officeForm, company_name: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-stone-200"
                   />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Passport / National ID Number *</label>
+                  <input
+                    required
+                    placeholder="e.g. P1234567"
+                    value={officeForm.customer_id_number}
+                    onChange={(e) => setOfficeForm({ ...officeForm, customer_id_number: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Passport / ID Document Upload *</label>
+                  <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-stone-300 cursor-pointer hover:bg-stone-50">
+                    <Upload className="w-3.5 h-3.5 text-emerald-700" />
+                    <span className="truncate text-slate-600">
+                      {officeForm.customer_id_doc_url ? 'Document Uploaded ✓' : 'Upload Passport / ID *'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setOfficeForm({ ...officeForm, customer_id_doc_url: await fileToDataUrl(f) });
+                      }}
+                    />
+                  </label>
                 </div>
                 <div>
                   <label className="font-semibold block mb-1">Billing Rate Plan *</label>

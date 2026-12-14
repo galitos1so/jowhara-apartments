@@ -271,6 +271,16 @@ publicRouter.post('/applications', (req, res) => {
     message: `Your rental application ${refCode} for ${unit.unit_number} was received and is under management review.`,
   });
 
+  createNotification({
+    propertyId: unit.property_id,
+    recipientType: 'Staff',
+    recipientName: 'Cashier & Front Desk',
+    recipientContact: 'Admin Portal',
+    channel: 'Portal',
+    triggerType: 'New Apartment Booking',
+    message: `New apartment booking ${refCode} by ${String(body.full_name).trim()} (${String(body.phone).trim()}) for Unit ${unit.unit_number}.`,
+  });
+
   logAudit({
     actorName: String(body.full_name).trim(),
     actorRole: 'Public Applicant',
@@ -386,9 +396,9 @@ publicRouter.post('/office-bookings', (req, res) => {
     .prepare(
       `INSERT INTO office_bookings (
         booking_code, property_id, unit_id, customer_name, customer_phone, customer_email,
-        company_name, rate_type, start_datetime, end_datetime, extra_services_json,
+        company_name, customer_id_number, customer_id_doc_url, rate_type, start_datetime, end_datetime, extra_services_json,
         base_amount, extras_amount, total_amount, payment_status, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed')`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed')`
     )
     .run(
       bookingCode,
@@ -398,6 +408,8 @@ publicRouter.post('/office-bookings', (req, res) => {
       String(body.customer_phone).trim(),
       String(body.customer_email || '').trim(),
       String(body.company_name || '').trim(),
+      String(body.customer_id_number || '').trim(),
+      String(body.customer_id_doc_url || '').trim(),
       rateType,
       String(body.start_datetime),
       String(body.end_datetime),
@@ -407,6 +419,16 @@ publicRouter.post('/office-bookings', (req, res) => {
       totalAmount,
       paymentStatus
     );
+
+  createNotification({
+    propertyId: unit.property_id,
+    recipientType: 'Staff',
+    recipientName: 'Cashier & Front Desk',
+    recipientContact: 'Admin Portal',
+    channel: 'Portal',
+    triggerType: 'New Office Booking',
+    message: `New office booking ${bookingCode} by ${String(body.customer_name).trim()} (${String(body.customer_phone).trim()}) for ${unit.unit_number} — $${totalAmount.toFixed(2)} (${paymentStatus}).`,
+  });
 
   // Create invoice for office booking so Finance & Profit/Loss reflect Office Rent accurately
   const invNum = generateCode('INV');
@@ -522,6 +544,7 @@ publicRouter.post('/auth/staff-login', (req, res) => {
         password_hash: string;
         two_factor_enabled: number;
         two_factor_code: string;
+        allowed_tabs_json?: string;
       }
     | undefined;
 
@@ -551,6 +574,27 @@ publicRouter.post('/auth/staff-login', (req, res) => {
     details: `Logged into Admin Dashboard (${user.role}).`,
   });
 
+  let allowedTabs: string[] = [];
+  try {
+    const parsed = JSON.parse(user.allowed_tabs_json || '[]');
+    if (Array.isArray(parsed) && parsed.length > 0) allowedTabs = parsed;
+  } catch {
+    allowedTabs = [];
+  }
+  if (allowedTabs.length === 0) {
+    const roleRow = db
+      .prepare('SELECT allowed_tabs_json FROM staff_roles WHERE name = ?')
+      .get(user.role) as { allowed_tabs_json?: string } | undefined;
+    if (roleRow?.allowed_tabs_json) {
+      try {
+        const parsedRole = JSON.parse(roleRow.allowed_tabs_json);
+        if (Array.isArray(parsedRole)) allowedTabs = parsedRole;
+      } catch {
+        allowedTabs = [];
+      }
+    }
+  }
+
   res.json({
     token,
     user: {
@@ -561,6 +605,7 @@ publicRouter.post('/auth/staff-login', (req, res) => {
       role: user.role,
       email: user.email,
       two_factor_enabled: Boolean(user.two_factor_enabled),
+      allowed_tabs: allowedTabs,
     },
   });
 });
@@ -584,6 +629,7 @@ publicRouter.post('/auth/resident-login', (req, res) => {
         password_hash: string;
         two_factor_enabled: number;
         two_factor_code: string;
+        allowed_tabs_json?: string;
       }
     | undefined;
 

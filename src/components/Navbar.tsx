@@ -106,19 +106,9 @@ export function Navbar({
 
         {/* Property & Language Controls */}
         <div className="flex items-center gap-2 shrink-0">
-          <select
-            aria-label="Property Filter"
-            value={selectedPropertyId}
-            onChange={(e) => setSelectedPropertyId(e.target.value)}
-            className="hidden lg:block text-xs font-medium bg-stone-50 border border-stone-200 rounded-lg px-2.5 py-1.5 text-slate-700 max-w-[190px] truncate"
-          >
-            <option value="all">{t(lang, 'allProperties')}</option>
-            {properties.map((p) => (
-              <option key={p.id} value={String(p.id)}>
-                {lang === 'so' ? p.name_so : p.name}
-              </option>
-            ))}
-          </select>
+          <span className="hidden lg:inline-flex items-center px-3 py-1.5 rounded-lg bg-stone-50 border border-stone-200 text-xs font-semibold text-slate-700">
+            Jowhara Apartment 2
+          </span>
 
           <button
             type="button"
