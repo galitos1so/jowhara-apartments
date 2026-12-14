@@ -294,6 +294,25 @@ adminRouter.patch('/units/:id', requireStaff(['Super Admin', 'Property Manager',
 });
 
 // 3. Applications & Residents (with PII Role Masking & 10-Step Workflow)
+adminRouter.delete('/units/:id', requireStaff(['Super Admin', 'Property Manager']), (req: AuthedRequest, res) => {
+  const db = getDb();
+  const unitId = Number(req.params.id);
+  try {
+    db.prepare('DELETE FROM units WHERE id = ?').run(unitId);
+    logAudit({
+      actorName: req.auth!.full_name,
+      actorRole: req.auth!.role,
+      action: 'UNIT_DELETED',
+      entityType: 'Unit',
+      entityId: unitId,
+      details: `Deleted unit #${unitId}.`,
+    });
+    res.json({ ok: true });
+  } catch {
+    res.status(409).json({ error: 'Cannot delete unit with active contracts, invoices, or bookings.' });
+  }
+});
+
 adminRouter.get('/applications', (req: AuthedRequest, res) => {
   const db = getDb();
   const reveal = req.query.reveal === '1';
@@ -2263,9 +2282,10 @@ adminRouter.post('/notifications/run-reminders', requireStaff(['Super Admin', 'P
 
 adminRouter.get('/roles', (_req, res) => {
   const db = getDb();
-  const rows = db.prepare('SELECT * FROM staff_roles ORDER BY id ASC').all() as Array<{
+  const rows = db.prepare('SELECT * FROM staff_roles ORDER BY priority ASC, id ASC').all() as Array<{
     id: number;
     name: string;
+    priority: number;
     allowed_tabs_json: string;
     description: string;
     created_at: string;
@@ -2284,7 +2304,7 @@ adminRouter.get('/roles', (_req, res) => {
   );
 });
 
-adminRouter.post('/roles', requireStaff(['Super Admin']), (req: AuthedRequest, res) => {
+adminRouter.post('/roles', requireStaff(['Super Admin', 'Property Manager']), (req: AuthedRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   if (!b.name || !Array.isArray(b.allowed_tabs)) {
@@ -2292,9 +2312,11 @@ adminRouter.post('/roles', requireStaff(['Super Admin']), (req: AuthedRequest, r
     return;
   }
   const allowedJson = JSON.stringify(b.allowed_tabs);
+  const priority = Number(b.priority || 10);
   const existing = db.prepare('SELECT id FROM staff_roles WHERE name = ?').get(String(b.name).trim()) as { id: number } | undefined;
   if (existing) {
-    db.prepare('UPDATE staff_roles SET allowed_tabs_json = ?, description = ? WHERE id = ?').run(
+    db.prepare('UPDATE staff_roles SET priority = ?, allowed_tabs_json = ?, description = ? WHERE id = ?').run(
+      priority,
       allowedJson,
       String(b.description || ''),
       existing.id
@@ -2303,12 +2325,12 @@ adminRouter.post('/roles', requireStaff(['Super Admin']), (req: AuthedRequest, r
     return;
   }
   const result = db
-    .prepare('INSERT INTO staff_roles (name, allowed_tabs_json, description) VALUES (?, ?, ?)')
-    .run(String(b.name).trim(), allowedJson, String(b.description || ''));
+    .prepare('INSERT INTO staff_roles (name, priority, allowed_tabs_json, description) VALUES (?, ?, ?, ?)')
+    .run(String(b.name).trim(), priority, allowedJson, String(b.description || ''));
   res.status(201).json({ id: Number(result.lastInsertRowid) });
 });
 
-adminRouter.delete('/roles/:id', requireStaff(['Super Admin']), (req, res) => {
+adminRouter.delete('/roles/:id', requireStaff(['Super Admin', 'Property Manager']), (req, res) => {
   const db = getDb();
   db.prepare('DELETE FROM staff_roles WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
@@ -2333,11 +2355,17 @@ adminRouter.get('/staff', (_req, res) => {
   );
 });
 
-adminRouter.post('/staff', requireStaff(['Super Admin']), (req: AuthedRequest, res) => {
+adminRouter.post('/staff', requireStaff(['Super Admin', 'Property Manager']), (req: AuthedRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   if (!b.username || !b.full_name || !b.role || !b.password) {
     res.status(400).json({ error: 'Username, full name, role, and password are required' });
+    return;
+  }
+  const cleanUsername = String(b.username).trim();
+  const existing = db.prepare('SELECT id FROM staff_users WHERE LOWER(username) = LOWER(?)').get(cleanUsername) as { id: number } | undefined;
+  if (existing) {
+    res.status(409).json({ error: `Username "${cleanUsername}" already exists. Please choose another username.` });
     return;
   }
   const allowedTabsJson = JSON.stringify(Array.isArray(b.allowed_tabs) ? b.allowed_tabs : []);
@@ -2347,7 +2375,7 @@ adminRouter.post('/staff', requireStaff(['Super Admin']), (req: AuthedRequest, r
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
-      String(b.username).trim(),
+      cleanUsername,
       String(b.full_name).trim(),
       String(b.role).trim(),
       String(b.email || ''),
@@ -2368,7 +2396,7 @@ adminRouter.post('/staff', requireStaff(['Super Admin']), (req: AuthedRequest, r
   res.status(201).json({ id: Number(result.lastInsertRowid) });
 });
 
-adminRouter.patch('/staff/:id', requireStaff(['Super Admin']), (req: AuthedRequest, res) => {
+adminRouter.patch('/staff/:id', requireStaff(['Super Admin', 'Property Manager']), (req: AuthedRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   db.prepare(
@@ -2397,6 +2425,17 @@ adminRouter.patch('/staff/:id', requireStaff(['Super Admin']), (req: AuthedReque
       Number(req.params.id)
     );
   }
+  res.json({ ok: true });
+});
+
+adminRouter.delete('/staff/:id', requireStaff(['Super Admin', 'Property Manager']), (req: AuthedRequest, res) => {
+  const db = getDb();
+  const staffId = Number(req.params.id);
+  if (staffId === req.auth!.user_id) {
+    res.status(400).json({ error: 'Cannot delete your own active account' });
+    return;
+  }
+  db.prepare('DELETE FROM staff_users WHERE id = ?').run(staffId);
   res.json({ ok: true });
 });
 

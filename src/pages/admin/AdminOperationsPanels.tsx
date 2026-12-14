@@ -350,6 +350,23 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
                   >
                     <Edit3 className="w-3.5 h-3.5 text-slate-600" />
                   </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete unit ${u.unit_number}?`)) return;
+                      try {
+                        await apiRequest(`/api/admin/units/${u.id}`, { method: 'DELETE', token });
+                        setBanner(`Deleted unit ${u.unit_number}.`);
+                        onRefresh();
+                      } catch (err) {
+                        setBanner((err as Error).message);
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold"
+                    title="Delete Unit"
+                  >
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}

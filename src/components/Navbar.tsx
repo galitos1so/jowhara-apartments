@@ -96,7 +96,11 @@ export function Navbar({
             <span className="hidden md:inline">{t(lang, 'adminDashboard')}</span>
             <span className="md:hidden">Admin</span>
             {staffRole && (
-              <span className="hidden xl:inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-200">
+              <span className={`hidden xl:inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 text-[10px] rounded ${
+                activeInterface === 'admin'
+                  ? 'bg-amber-400/20 text-amber-200'
+                  : 'bg-amber-100 text-amber-900'
+              }`}>
                 <ShieldCheck className="w-3 h-3" />
                 {staffRole}
               </span>

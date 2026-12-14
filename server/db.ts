@@ -104,6 +104,7 @@ export function initSchema(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS staff_roles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE,
+      priority INTEGER NOT NULL DEFAULT 10,
       allowed_tabs_json TEXT NOT NULL DEFAULT '[]',
       description TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -583,6 +584,7 @@ export function initSchema(db: DatabaseSync) {
     "ALTER TABLE office_bookings ADD COLUMN customer_id_number TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE office_bookings ADD COLUMN customer_id_doc_url TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE notifications ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE staff_roles ADD COLUMN priority INTEGER NOT NULL DEFAULT 10",
   ];
   for (const sql of safeAlters) {
     try {

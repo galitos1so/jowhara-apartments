@@ -1155,6 +1155,7 @@ export function AdminSecurityAndAlertsPanel({
 
   const [newRole, setNewRole] = useState({
     name: '',
+    priority: 5,
     description: '',
     allowed_tabs: ['overview', 'units', 'applications', 'notifications'] as string[],
   });
@@ -1168,6 +1169,7 @@ export function AdminSecurityAndAlertsPanel({
     password: 'Staff123!',
     allowed_tabs: [] as string[],
   });
+  const [staffStatusMsg, setStaffStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [editingStaffPerms, setEditingStaffPerms] = useState<any | null>(null);
   const [visitorForm, setVisitorForm] = useState({
     unit_id: units?.[0]?.id || 1,
@@ -1286,7 +1288,7 @@ export function AdminSecurityAndAlertsPanel({
           try {
             await apiRequest('/api/admin/roles', { method: 'POST', token, body: newRole });
             setBanner(`Saved custom role "${newRole.name}" with ${newRole.allowed_tabs.length} permitted sections.`);
-            setNewRole({ name: '', description: '', allowed_tabs: ['overview'] });
+            setNewRole({ name: '', priority: 5, description: '', allowed_tabs: ['overview'] });
             onRefresh();
           } catch (err) {
             setBanner((err as Error).message);
@@ -1295,13 +1297,22 @@ export function AdminSecurityAndAlertsPanel({
         className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3"
       >
         <div className="font-bold text-sm text-slate-900">Create Custom Staff Role (Choose What Admin Sections to Show/Hide)</div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
           <input
             required
             placeholder="Role Name (e.g. Cashier / Front Desk)"
             value={newRole.name}
             onChange={(e) => setNewRole({ ...newRole, name: e.target.value })}
             className="px-3 py-2 rounded-lg border border-stone-200"
+          />
+          <input
+            type="number"
+            min={1}
+            max={99}
+            placeholder="Priority (1 = Highest)"
+            value={newRole.priority}
+            onChange={(e) => setNewRole({ ...newRole, priority: Number(e.target.value) })}
+            className="px-3 py-2 rounded-lg border border-stone-200 font-mono"
           />
           <input
             placeholder="Description (Optional)"
@@ -1360,18 +1371,32 @@ export function AdminSecurityAndAlertsPanel({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          setStaffStatusMsg(null);
           try {
             await apiRequest('/api/admin/staff', { method: 'POST', token, body: newStaff });
-            setBanner(`Added staff account ${newStaff.full_name} (${newStaff.role}).`);
+            const msg = `Added staff account ${newStaff.full_name} (${newStaff.role}).`;
+            setStaffStatusMsg({ type: 'ok', text: msg });
+            setBanner(msg);
             setNewStaff({ username: '', full_name: '', role: 'Receptionist', email: '', phone: '', password: 'Staff123!', allowed_tabs: [] });
             onRefresh();
           } catch (err) {
-            setBanner((err as Error).message);
+            const errMsg = (err as Error).message;
+            setStaffStatusMsg({ type: 'err', text: errMsg });
+            setBanner(errMsg);
           }
         }}
         className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3"
       >
         <div className="font-bold text-sm text-slate-900">Create Staff User Account</div>
+        {staffStatusMsg && (
+          <div className={`p-2.5 rounded-lg text-xs font-semibold ${
+            staffStatusMsg.type === 'ok'
+              ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border border-rose-200 text-rose-800'
+          }`}>
+            {staffStatusMsg.text}
+          </div>
+        )}
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
           <input
             required
@@ -1469,7 +1494,7 @@ export function AdminSecurityAndAlertsPanel({
                     {(s.allowed_tabs || []).length > 0 ? `${s.allowed_tabs.length} Custom Tabs` : 'Role Default'} · Edit
                   </button>
                 </td>
-                <td className="p-3">
+                <td className="p-3 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={async () => {
@@ -1485,6 +1510,22 @@ export function AdminSecurityAndAlertsPanel({
                     }`}
                   >
                     <Lock className="w-3 h-3" /> {s.two_factor_enabled ? '2FA Enabled' : 'Enable 2FA'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete staff user ${s.username}?`)) return;
+                      try {
+                        await apiRequest(`/api/admin/staff/${s.id}`, { method: 'DELETE', token });
+                        setBanner(`Deleted staff user ${s.username}.`);
+                        onRefresh();
+                      } catch (err) {
+                        setBanner((err as Error).message);
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold"
+                  >
+                    Delete
                   </button>
                 </td>
               </tr>

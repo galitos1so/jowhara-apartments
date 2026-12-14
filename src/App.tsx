@@ -6,8 +6,22 @@ import { CustomerWebsite } from './pages/public/CustomerWebsite';
 import { ResidentPortal } from './pages/portal/ResidentPortal';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 
+function getInitialInterface(): ActiveInterface {
+  const p = window.location.pathname.toLowerCase();
+  if (p.startsWith('/admin')) return 'admin';
+  if (p.startsWith('/portal')) return 'portal';
+  return 'website';
+}
+
 export function App() {
-  const [activeInterface, setActiveInterface] = useState<ActiveInterface>('website');
+  const [activeInterface, setActiveInterfaceState] = useState<ActiveInterface>(getInitialInterface);
+  function setActiveInterface(next: ActiveInterface) {
+    setActiveInterfaceState(next);
+    const targetPath = next === 'admin' ? '/admin' : next === 'portal' ? '/portal' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  }
   const [lang, setLang] = useState<Language>('en');
   const [properties, setProperties] = useState<Property[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>('all');
@@ -23,9 +37,12 @@ export function App() {
   });
 
   useEffect(() => {
+    const onPop = () => setActiveInterfaceState(getInitialInterface());
+    window.addEventListener('popstate', onPop);
     apiRequest<Property[]>('/api/public/properties')
       .then(setProperties)
       .catch(() => {});
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   function handleResidentLogin(token: string, user: AuthUser) {
@@ -56,8 +73,15 @@ export function App() {
     localStorage.removeItem('alnour_staff_auth');
   }
 
+  const bgClass =
+    activeInterface === 'admin'
+      ? 'bg-slate-100 text-slate-900'
+      : activeInterface === 'portal'
+      ? 'bg-sky-50/60 text-slate-900'
+      : 'bg-[#FAF9F6] text-slate-900';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-slate-900">
+    <div className={`min-h-screen flex flex-col ${bgClass}`}>
       <Navbar
         activeInterface={activeInterface}
         setActiveInterface={setActiveInterface}
