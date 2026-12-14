@@ -466,6 +466,20 @@ export function AdminDashboard({
                   })}
                 </div>
               </div>
+
+              {/* Collections by Payment Method (EVC Plus, eDahab, ZAAD, Cash, Bank) */}
+              <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
+                <h3 className="font-bold text-sm text-slate-900">Collections by Payment Method (EVC Plus / eDahab / ZAAD / Cash / Bank)</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                  {(overview.collectionsByMethod || []).map((m: any) => (
+                    <div key={m.method} className="p-3 rounded-xl bg-stone-50 border border-stone-200">
+                      <div className="text-[11px] font-semibold text-slate-500">{m.method}</div>
+                      <div className="text-base font-bold font-mono text-emerald-900 mt-0.5">{fmtMoney(m.total)}</div>
+                      <div className="text-[10px] text-slate-400">{m.count} payment(s)</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 

@@ -110,10 +110,19 @@ adminRouter.get('/overview', (req: AuthedRequest, res) => {
     .prepare(`SELECT * FROM notifications WHERE 1=1 ${propClause} ORDER BY id DESC LIMIT 8`)
     .all(...propParams);
 
+  const collectionsByMethod = db
+    .prepare(
+      `SELECT method, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
+       FROM payments WHERE 1=1 ${propClause}
+       GROUP BY method ORDER BY total DESC`
+    )
+    .all(...propParams);
+
   const properties = db.prepare('SELECT * FROM properties ORDER BY id ASC').all();
 
   res.json({
     properties,
+    collectionsByMethod,
     kpis: {
       totalApartments: apartments.length,
       occupiedApartments: occupiedApts,
