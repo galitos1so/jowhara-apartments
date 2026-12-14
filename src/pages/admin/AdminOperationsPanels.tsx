@@ -47,8 +47,22 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
     available_from: '',
     next_available_date: '',
     description_en: '',
+    amenities: ['High-Speed WiFi', 'AC'] as string[],
     photos: [] as string[],
   });
+
+  const AMENITY_OPTIONS = [
+    'High-Speed WiFi',
+    'AC',
+    'Smart TV',
+    'Full Kitchen',
+    'Washing Machine',
+    'Backup Power',
+    'Parking',
+    'Balcony',
+    '24/7 Security',
+    'Housekeeping',
+  ];
 
   const [form, setForm] = useState({
     property_id: properties[0]?.id || 1,
@@ -67,6 +81,7 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
     security_deposit: 550,
     available_from: new Date().toISOString().slice(0, 10),
     next_available_date: new Date().toISOString().slice(0, 10),
+    amenities: ['High-Speed WiFi', 'AC', 'Smart TV'] as string[],
     photos: [] as string[],
   });
 
@@ -229,6 +244,72 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
                 className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
               />
             </div>
+            <div>
+              <label className="font-semibold block mb-1">Bedrooms</label>
+              <input
+                type="number"
+                min={0}
+                value={form.bedrooms}
+                onChange={(e) => setForm({ ...form, bedrooms: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Bathrooms</label>
+              <input
+                type="number"
+                min={1}
+                value={form.bathrooms}
+                onChange={(e) => setForm({ ...form, bathrooms: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Max Guests</label>
+              <input
+                type="number"
+                min={1}
+                value={form.max_occupants}
+                onChange={(e) => setForm({ ...form, max_occupants: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Floor</label>
+              <input
+                type="number"
+                min={0}
+                value={form.floor}
+                onChange={(e) => setForm({ ...form, floor: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="font-semibold mb-1.5">Amenities (WiFi, AC, Smart TV, Kitchen, etc.)</div>
+            <div className="flex flex-wrap gap-1.5">
+              {AMENITY_OPTIONS.map((am) => {
+                const checked = form.amenities.includes(am);
+                return (
+                  <label key={am} className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer ${
+                    checked ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold' : 'bg-stone-50 border-stone-200 text-slate-600'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                          ? [...form.amenities, am]
+                          : form.amenities.filter((x) => x !== am);
+                        setForm({ ...form, amenities: next });
+                      }}
+                    />
+                    {am}
+                  </label>
+                );
+              })}
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -342,6 +423,7 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
                         available_from: u.available_from || '',
                         next_available_date: u.next_available_date || '',
                         description_en: u.description_en || '',
+                        amenities: u.amenities || [],
                         photos: u.photos || [],
                       });
                     }}
@@ -498,6 +580,62 @@ export function AdminUnitsPanel({ token, units, properties, onRefresh, setBanner
                 onChange={(e) => setEditForm({ ...editForm, next_available_date: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-stone-200"
               />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Bedrooms</label>
+              <input
+                type="number"
+                min={0}
+                value={editForm.bedrooms}
+                onChange={(e) => setEditForm({ ...editForm, bedrooms: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Bathrooms</label>
+              <input
+                type="number"
+                min={1}
+                value={editForm.bathrooms}
+                onChange={(e) => setEditForm({ ...editForm, bathrooms: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+            <div>
+              <label className="font-semibold block mb-1">Max Guests</label>
+              <input
+                type="number"
+                min={1}
+                value={editForm.max_occupants}
+                onChange={(e) => setEditForm({ ...editForm, max_occupants: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="font-semibold mb-1.5">Amenities (WiFi, AC, Smart TV, etc.)</div>
+            <div className="flex flex-wrap gap-1.5">
+              {AMENITY_OPTIONS.map((am) => {
+                const checked = editForm.amenities.includes(am);
+                return (
+                  <label key={am} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer ${
+                    checked ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold' : 'bg-stone-50 border-stone-200 text-slate-600'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                          ? [...editForm.amenities, am]
+                          : editForm.amenities.filter((x) => x !== am);
+                        setEditForm({ ...editForm, amenities: next });
+                      }}
+                    />
+                    {am}
+                  </label>
+                );
+              })}
             </div>
           </div>
 
